@@ -1,0 +1,58 @@
+{
+  "name": "Test Dungeon",
+  "layers": ["TestMap-Strcucture.png"],
+  "entity_layer": "TestMap-Interactive.png",
+  "spawn_color": "#FFFC40",
+  "palette": {
+    "#060608": {
+      "kind": "wall",
+      "glyph": "#",
+      "fg": [80, 80, 95],
+      "bg": [10, 10, 15],
+      "style": "dim",
+      "material": "stone"
+    },
+    "#B9BFFB": {
+      "kind": "floor",
+      "glyph": ".",
+      "fg": [140, 140, 160],
+      "bg": [8, 8, 12],
+      "material": "stone"
+    },
+    "#8E5252": {
+      "kind": "door",
+      "glyph": "+",
+      "fg": [180, 100, 60],
+      "bg": [8, 8, 12],
+      "material": "wood"
+    }
+  },
+  "entities": {
+    "#B4202A": {
+      "type": "enemy",
+      "name": "Test Skeleton",
+      "glyph": "s",
+      "color": [180, 32, 42],
+      "hp": 30,
+      "damage": 5,
+      "defense": 2
+    },
+    "#249FDE": {
+      "type": "npc",
+      "name": "Tauren de Martlock",
+      "glyph": "T",
+      "color": [36, 159, 222],
+      "dialogue": [
+        "Welcome, traveler! I have wares if you have coin.",
+        "The dungeons below are treacherous. Be prepared.",
+        "Come back anytime!"
+      ]
+    },
+    "#5B3138": {
+      "type": "chest",
+      "glyph": "$",
+      "color": [180, 140, 50],
+      "loot": "test_weapons"
+    }
+  }
+}

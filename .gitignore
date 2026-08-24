@@ -1,0 +1,8 @@
+/legacy/target
+
+/no-more-dungeons/target
+/no-more-dungeons/nmd_config.dat
+/no-more-dungeons/nmd_save.dat
+/no-more-dungeons/web-build.zip
+
+Cargo.lock

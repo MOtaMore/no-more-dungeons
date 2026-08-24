@@ -1,0 +1,37 @@
+[package]
+name = "no-more-dungeons"
+version = "0.3.2"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+font8x8 = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+winit = "0.30"
+softbuffer = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+rodio = "0.20"
+discord-rich-presence = "1.1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "Element", "HtmlCanvasElement", "HtmlElement",
+    "CanvasRenderingContext2d", "ImageData",
+    "CssStyleDeclaration",
+    "KeyboardEvent", "EventTarget", "Event",
+    "Storage",
+    "AudioContext", "AudioBuffer", "AudioBufferSourceNode",
+    "AudioDestinationNode", "GainNode", "AudioBufferOptions",
+    "GainOptions", "AudioNode", "AudioParam",
+    "console",
+] }
+js-sys = "0.3"
+
+[build-dependencies]
+winresource = "0.1"

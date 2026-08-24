@@ -1,0 +1,28 @@
+Medieval Ink Sprite Font
+
+Character Set for all:
+ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz.,;:?!-_~#"'&()[]|`\/@°+=*$£€<>
+
+
+Space Data (Normal):
+
+[[5,"iI!`|.°'"],[6,"ljf"],[7,"Yt1,;:£"],[9,"*bcdeghnokpquzasvuxyrwmJ=><()@$€#%^_~+-?/{}"],[10,"479XEFABCDGHKMNOPQRSUWZ235680VL"]]
+
+
+Space Data (Italic):
+[[5,"iI!`|.°'"],[6,"lj"],[7,"Yt1Lcf,;:"],[9,"*bdeghnopquzasvuxyrwm=><()@$€#%^_~+-?/{}"],[10,"479XEFABCDGHKJMNOPQRSUWZ235680V"]]
+
+
+Space Data (Normal Outlined):
+[[5,"iI!`|.°'"],[6,"ljf"],[7,"Yt1,;:£"],[9,"*bcdgneokpquzasvuxyrwmHJ=><()@$€#%^_~+-?/{}"],[10,"479XEFABCDGKMNOPQRSUWZ235680VLh"]]
+
+
+Space Data (Italic Outlined):
+[[5,"iI!`|.°'"],[6,"ljf"],[7,"Yt1,;:£"],[9,"*bcdgneokpquzasvuxyrwmHJ=><()@$€#%^_~+-?/{}"],[10,"479XEFABCDGKMNOPQRSUWZ235680VLh"]]
+
+
+
+Character size (Normal): 10 width/12 height
+Character size (Italic): 9 width/12 height
+Character size (Normal Outlined): 10 width/14 height
+Character size (Italic Outlined): 11 width/14 height
