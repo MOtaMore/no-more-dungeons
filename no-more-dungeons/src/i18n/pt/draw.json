@@ -112,5 +112,10 @@
   "Total Defense: {def}": "Defesa Total: {def}",
   "ESC/Ctrl+I: close": "ESC/Ctrl+I: fechar",
   "F{floor} {zone}": "A{floor} {zone}",
-  "Lv.{level}": "Nv.{level}"
+  "Lv.{level}": "Nv.{level}",
+  "Visible Enemies": "Inimigos Visíveis",
+  "No enemies in sight.": "Nenhum inimigo à vista.",
+  "{n}m": "{n}m",
+  "...and {n} more": "...e mais {n}",
+  "ESC/Ctrl+V: close": "ESC/Ctrl+V: fechar"
 }

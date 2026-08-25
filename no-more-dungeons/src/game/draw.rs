@@ -259,6 +259,9 @@ pub(crate) fn draw_controls_guide(terminal: &mut Terminal, layout: &GameLayout) 
     terminal.print(x, y, "[Ctrl+I]", key_fg, bg);
     let character_sheet = t("Character sheet");
     terminal.print(kx, y, &character_sheet, desc_fg, bg); y += 1;
+    terminal.print(x, y, "[Ctrl+V]", key_fg, bg);
+    let visible_enemies = t("Visible Enemies");
+    terminal.print(kx, y, &visible_enemies, desc_fg, bg); y += 1;
     terminal.print(x, y, "[Ctrl+S]", key_fg, bg);
     let save_game = t("Save game");
     terminal.print(kx, y, &save_game, desc_fg, bg); y += 1;
@@ -999,5 +1002,65 @@ pub(crate) fn draw_character_sheet(
 
     // Hint
     let hint = format!(" {} ", t("ESC/Ctrl+I: close"));
+    terminal.print(bx + 2, by + box_h - 1, &hint, Color::DarkGray, bg);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Vision list (Ctrl+V) — enemies currently in the field of view
+// ═══════════════════════════════════════════════════════════════════
+
+pub(crate) fn draw_vision_list(terminal: &mut Terminal, layout: &GameLayout, gs: &GameState) {
+    let box_w = 44u32.min(layout.map_w.saturating_sub(2));
+    let mut visible: Vec<(&Entity, i32)> = gs.entities.iter()
+        .filter(|e| e.alive && matches!(e.kind, EntityKind::Enemy(_)) && gs.game_map.is_visible(e.x, e.y))
+        .map(|e| {
+            let dx = e.x - gs.player_x;
+            let dy = e.y - gs.player_y;
+            (e, dx.abs().max(dy.abs()))
+        })
+        .collect();
+    visible.sort_by_key(|(_, dist)| *dist);
+
+    let row_count = visible.len().max(1) as u32;
+    let box_h = (row_count + 4).min(layout.map_h.saturating_sub(2));
+    let bx = (layout.map_w.saturating_sub(box_w)) / 2;
+    let by = (layout.map_h.saturating_sub(box_h)) / 2;
+    let bg = Color::Rgb(10, 10, 25);
+
+    terminal.fill(bx, by, box_w, box_h, ' ', Color::White, bg);
+    terminal.draw_box(bx, by, box_w, box_h, Color::DarkCyan, bg);
+    let title = format!(" {} ", t("Visible Enemies"));
+    terminal.print(bx + 2, by, &title, Color::Yellow, bg);
+
+    let x = bx + 2;
+    let mut y = by + 2;
+    let max_rows = box_h.saturating_sub(4);
+
+    if visible.is_empty() {
+        terminal.print(x, y, &t("No enemies in sight."), Color::DarkGray, bg);
+    } else {
+        for (entity, dist) in visible.iter().take(max_rows as usize) {
+            let EntityKind::Enemy(ref data) = entity.kind else { continue };
+            let name = i18n::fit(&t(&data.name), (box_w.saturating_sub(20)) as usize);
+            terminal.put_char(x, y, entity.glyph, entity.color, bg);
+            terminal.print(x + 2, y, &name, Color::White, bg);
+
+            let hp_ratio = if data.max_hp > 0 { data.hp as f32 / data.max_hp as f32 } else { 0.0 };
+            let hp_color = if hp_ratio <= 0.25 { Color::Red } else if hp_ratio <= 0.5 { Color::DarkYellow } else { Color::Green };
+            let hp_str = format!("{}/{}", data.hp, data.max_hp);
+            let dist_str = tf("{n}m", &[("n", &dist.to_string())]);
+            let dist_x = bx + box_w - 1 - dist_str.chars().count() as u32;
+            let hp_x = dist_x.saturating_sub(1 + hp_str.chars().count() as u32);
+            terminal.print(hp_x, y, &hp_str, hp_color, bg);
+            terminal.print(dist_x, y, &dist_str, Color::DarkGray, bg);
+            y += 1;
+        }
+        if visible.len() as u32 > max_rows {
+            let more = tf("...and {n} more", &[("n", &(visible.len() as u32 - max_rows).to_string())]);
+            terminal.print(x, y, &more, Color::DarkGray, bg);
+        }
+    }
+
+    let hint = format!(" {} ", t("ESC/Ctrl+V: close"));
     terminal.print(bx + 2, by + box_h - 1, &hint, Color::DarkGray, bg);
 }

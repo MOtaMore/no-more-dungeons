@@ -428,6 +428,7 @@ fn draw_controls_tab(terminal: &mut Terminal, x: u32, y: u32, _w: u32) {
         ("Ranged targeting", "F"),
         ("Inventory", "I"),
         ("Character sheet", "Ctrl+I"),
+        ("Visible Enemies", "Ctrl+V"),
         ("Save game", "Ctrl+S"),
         ("Controls guide", "Ctrl+G"),
         ("Descend stairs", "Shift+ <  (>)"),

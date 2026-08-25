@@ -55,6 +55,8 @@ pub enum GameMode {
     ControlsGuide,
     /// Character sheet overlay (Ctrl+I).
     CharacterSheet,
+    /// List of enemies currently in the player's field of view (Ctrl+V).
+    VisionList,
 }
 
 /// Projectile in-flight animation state.

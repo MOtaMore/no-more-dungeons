@@ -22,7 +22,7 @@ use crate::game::draw::{
     apply_fov_overlay, draw_character_sheet, draw_chest_box, draw_chest_store_box,
     draw_confirm_quit_overlay, draw_controls_guide, draw_death_overlay, draw_dialogue_box,
     draw_frame, draw_inventory_screen, draw_log_panel, draw_npc_shop_box,
-    draw_save_select_overlay, draw_stats_panel,
+    draw_save_select_overlay, draw_stats_panel, draw_vision_list,
 };
 use crate::game::dungeon::DungeonZone;
 use crate::game::entity::EntityKind;
@@ -560,6 +560,9 @@ pub(crate) fn handle_game_key(
                     gs.mode = GameMode::ControlsGuide;
                 }
                 Key::Char('g') => {}
+                Key::Char('v') if ke.ctrl => {
+                    gs.mode = GameMode::VisionList;
+                }
                 Key::F(1) => { config.crt_enabled = !config.crt_enabled; config.save(); }
                 Key::Escape => {
                     gs.confirm_quit_cursor = 0;
@@ -1148,6 +1151,15 @@ pub(crate) fn handle_game_key(
             }
             _ => {}
         },
+        GameMode::VisionList => match &ke.key {
+            Key::Escape => {
+                gs.mode = GameMode::Normal;
+            }
+            Key::Char('v') if ke.ctrl => {
+                gs.mode = GameMode::Normal;
+            }
+            _ => {}
+        },
     }
     false
 }
@@ -1385,6 +1397,9 @@ pub(crate) fn render_frame(
         }
         GameMode::CharacterSheet => {
             draw_character_sheet(terminal, layout, character, gs);
+        }
+        GameMode::VisionList => {
+            draw_vision_list(terminal, layout, gs);
         }
         _ => {}
     }
