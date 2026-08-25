@@ -11,6 +11,7 @@
 
 use serde::{Serialize, Deserialize};
 use crate::game::chargen::data::Subclass;
+use crate::game::i18n::tf;
 use super::item::{Material, Status};
 
 // ════════════════════════════════════════════════════
@@ -280,9 +281,9 @@ pub fn make_armor(
     } else {
         format!("{} {} ({})", material.name(), slot_name, status.label())
     };
-    let description = format!(
-        "{} {} for a {} class character.",
-        material.name(), slot_name, armor_class.name()
+    let description = tf(
+        "{material} {slot} for a {class} class character.",
+        &[("material", material.name()), ("slot", slot_name), ("class", armor_class.name())]
     );
     let stats = ArmorStats {
         armor_class,

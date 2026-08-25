@@ -2,6 +2,7 @@ use crate::engine::Color;
 use crate::game::animation;
 use crate::game::chargen::data::Character;
 use crate::game::entity::EntityKind;
+use crate::game::i18n::{t, tf};
 use crate::game::item;
 use crate::game::potion::{Consumable, PotionKind, ScrollKind};
 use crate::game::state::GameState;
@@ -26,7 +27,7 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
             let heal = gs.max_hp / 3 + 5;
             gs.hp = (gs.hp + heal).min(gs.max_hp);
             gs.animations.push(animation::heal_number(px, py, heal));
-            gs.messages.push((format!("Drank {}. Healed {} HP.", item_name, heal), Color::Green));
+            gs.messages.push((tf("Drank {item}. Healed {heal} HP.", &[("item", item_name), ("heal", &heal.to_string())]), Color::Green));
         }
         PotionKind::Strength => {
             character.stats.strength = character.stats.strength.saturating_add(1);
@@ -34,17 +35,17 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
             let gained = new_max - gs.max_hp;
             gs.max_hp = new_max;
             gs.hp += gained;
-            gs.messages.push((format!("Drank {}. STR +1! Max HP +{}!", item_name, gained), Color::Cyan));
+            gs.messages.push((tf("Drank {item}. STR +1! Max HP +{gained}!", &[("item", item_name), ("gained", &gained.to_string())]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '!', Color::Yellow));
         }
         PotionKind::Speed => {
             character.stats.dexterity = character.stats.dexterity.saturating_add(1);
-            gs.messages.push((format!("Drank {}. DEX +1! You feel quick!", item_name), Color::Cyan));
+            gs.messages.push((tf("Drank {item}. DEX +1! You feel quick!", &[("item", item_name)]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '!', Color::Green));
         }
         PotionKind::Luck => {
             character.stats.luck = character.stats.luck.saturating_add(1);
-            gs.messages.push((format!("Drank {}. LCK +1! You feel lucky!", item_name), Color::Cyan));
+            gs.messages.push((tf("Drank {item}. LCK +1! You feel lucky!", &[("item", item_name)]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '!', Color::DarkYellow));
         }
         PotionKind::Poison => {
@@ -52,7 +53,7 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
             gs.hp -= dmg;
             gs.animations.push(animation::damage_number(px, py, dmg));
             gs.animations.push(animation::cell_flash(px, py, '!', Color::DarkGreen));
-            gs.messages.push((format!("Drank {}. Poison! -{} HP!", item_name, dmg), Color::Red));
+            gs.messages.push((tf("Drank {item}. Poison! -{dmg} HP!", &[("item", item_name), ("dmg", &dmg.to_string())]), Color::Red));
         }
         PotionKind::Weakness => {
             character.stats.strength = character.stats.strength.saturating_sub(1).max(1);
@@ -60,12 +61,12 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
             let lost = gs.max_hp - new_max;
             gs.max_hp = new_max;
             gs.hp = gs.hp.min(gs.max_hp);
-            gs.messages.push((format!("Drank {}. STR -1! Max HP -{}!", item_name, lost), Color::Red));
+            gs.messages.push((tf("Drank {item}. STR -1! Max HP -{lost}!", &[("item", item_name), ("lost", &lost.to_string())]), Color::Red));
             gs.animations.push(animation::cell_flash(px, py, '!', Color::DarkRed));
         }
         PotionKind::Blindness => {
             character.stats.perception = character.stats.perception.saturating_sub(1).max(1);
-            gs.messages.push((format!("Drank {}. PER -1! Everything goes dark!", item_name), Color::DarkGray));
+            gs.messages.push((tf("Drank {item}. PER -1! Everything goes dark!", &[("item", item_name)]), Color::DarkGray));
             gs.animations.push(animation::screen_shake(2));
         }
         PotionKind::Decay => {
@@ -88,7 +89,7 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
                         };
                     }
                     item.refresh_name(); // keep displayed name/color in sync with the new status
-                    gs.messages.push((format!("Drank {}. Your weapon corrodes!", item_name), Color::Red));
+                    gs.messages.push((tf("Drank {item}. Your weapon corrodes!", &[("item", item_name)]), Color::Red));
                 }
                 Some(&slot_idx) => {
                     let item = gs.inventory.armor[slot_idx as usize].as_mut().unwrap();
@@ -101,10 +102,10 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
                     }
                     item.refresh_name();
                     let name = item.name.clone();
-                    gs.messages.push((format!("Drank {}. Your {} corrodes!", item_name, name), Color::Red));
+                    gs.messages.push((tf("Drank {item}. Your {name} corrodes!", &[("item", item_name), ("name", &name)]), Color::Red));
                 }
                 None => {
-                    gs.messages.push((format!("Drank {}. A foul taste, but nothing happens.", item_name), Color::DarkGray));
+                    gs.messages.push((tf("Drank {item}. A foul taste, but nothing happens.", &[("item", item_name)]), Color::DarkGray));
                 }
             }
             gs.animations.push(animation::cell_flash(px, py, '!', Color::DarkRed));
@@ -155,7 +156,7 @@ fn use_scroll(kind: &ScrollKind, item_name: &str, gs: &mut GameState, character:
                 gs.check_bounty_kill(dead);
             }
             gs.animations.push(animation::screen_shake(3));
-            gs.messages.push((format!("Read {}! Fireball hits {} enemies for {} dmg!", item_name, hit_count, dmg), Color::Red));
+            gs.messages.push((tf("Read {item}! Fireball hits {count} enemies for {dmg} dmg!", &[("item", item_name), ("count", &hit_count.to_string()), ("dmg", &dmg.to_string())]), Color::Red));
         }
         ScrollKind::Lightning => {
             let dmg = (character.stats.intelligence as i32) * 4;
@@ -184,7 +185,7 @@ fn use_scroll(kind: &ScrollKind, item_name: &str, gs: &mut GameState, character:
                         killed = true;
                         gs.animations.push(animation::death_burst(ex, ey, Color::Cyan, &mut gs.rng));
                     }
-                    gs.messages.push((format!("Read {}! Lightning strikes {} for {}!", item_name, name, dmg), Color::Cyan));
+                    gs.messages.push((tf("Read {item}! Lightning strikes {name} for {dmg}!", &[("item", item_name), ("name", &name), ("dmg", &dmg.to_string())]), Color::Cyan));
                 }
                 if killed {
                     let drop = gs.gold_drop(character);
@@ -193,31 +194,31 @@ fn use_scroll(kind: &ScrollKind, item_name: &str, gs: &mut GameState, character:
                     gs.check_bounty_kill(&entity_clone);
                 }
             } else {
-                gs.messages.push((format!("Read {}. Lightning crackles but finds no target.", item_name), Color::Gray));
+                gs.messages.push((tf("Read {item}. Lightning crackles but finds no target.", &[("item", item_name)]), Color::Gray));
             }
         }
         ScrollKind::Teleport => {
-            gs.messages.push((format!("Read {}! You blink to a new location!", item_name), Color::Magenta));
-            gs.animations.push(animation::zone_transition("Teleport"));
+            gs.messages.push((tf("Read {item}! You blink to a new location!", &[("item", item_name)]), Color::Magenta));
+            gs.animations.push(animation::zone_transition(&t("Teleport")));
             for _ in 0..200 {
                 let rx = gs.rng.range(1, gs.game_map.width as i32 - 1);
                 let ry = gs.rng.range(1, gs.game_map.height as i32 - 1);
                 if gs.game_map.is_walkable(rx, ry) && !gs.entities.iter().any(|e| e.alive && e.x == rx && e.y == ry) {
                     gs.player_x = rx;
                     gs.player_y = ry;
-                    gs.messages.push((format!("Teleported to ({},{}).", rx, ry), Color::Magenta));
+                    gs.messages.push((tf("Teleported to ({x},{y}).", &[("x", &rx.to_string()), ("y", &ry.to_string())]), Color::Magenta));
                     break;
                 }
             }
         }
         ScrollKind::MagicMap => {
-            gs.messages.push((format!("Read {}! The map is revealed!", item_name), Color::Cyan));
+            gs.messages.push((tf("Read {item}! The map is revealed!", &[("item", item_name)]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '?', Color::Cyan));
             gs.game_map.reveal_all();
         }
         ScrollKind::Identify => {
             gs.potion_disguise.identify_all();
-            gs.messages.push((format!("Read {}! All potions revealed!", item_name), Color::Cyan));
+            gs.messages.push((tf("Read {item}! All potions revealed!", &[("item", item_name)]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '?', Color::Cyan));
         }
         ScrollKind::Enchant => {
@@ -225,13 +226,13 @@ fn use_scroll(kind: &ScrollKind, item_name: &str, gs: &mut GameState, character:
                 if let Some(ref mut ws) = held.weapon {
                     ws.base_damage += 2;
                     let name = held.name.clone();
-                    gs.messages.push((format!("Read {}! {} glows brightly! (+2 base dmg)", item_name, name), Color::DarkYellow));
+                    gs.messages.push((tf("Read {item}! {name} glows brightly! (+2 base dmg)", &[("item", item_name), ("name", &name)]), Color::DarkYellow));
                     gs.animations.push(animation::cell_flash(px, py, '+', Color::DarkYellow));
                 } else {
-                    gs.messages.push((format!("Read {}. Nothing happens (no weapon equipped).", item_name), Color::Gray));
+                    gs.messages.push((tf("Read {item}. Nothing happens (no weapon equipped).", &[("item", item_name)]), Color::Gray));
                 }
             } else {
-                gs.messages.push((format!("Read {}. Nothing happens (no weapon equipped).", item_name), Color::Gray));
+                gs.messages.push((tf("Read {item}. Nothing happens (no weapon equipped).", &[("item", item_name)]), Color::Gray));
             }
         }
     }
@@ -245,7 +246,7 @@ pub(crate) fn use_scroll_on_item(
     _character: &mut Character,
 ) {
     if item_idx >= gs.inventory.backpack.len() {
-        gs.messages.push(("No item selected.".into(), Color::Gray));
+        gs.messages.push((t("No item selected."), Color::Gray));
         return;
     }
     match kind {
@@ -280,14 +281,14 @@ pub(crate) fn use_scroll_on_item(
             match data {
                 IdentData::Potion(pk) => {
                     gs.potion_disguise.identify(pk);
-                    gs.messages.push((format!("Identified: {}!", pk.name()), Color::Cyan));
+                    gs.messages.push((tf("Identified: {name}!", &[("name", &t(pk.name()))]), Color::Cyan));
                     gs.animations.push(animation::cell_flash(px, py, '?', Color::Cyan));
                 }
                 IdentData::Weapon(line) | IdentData::Armor(line) => {
                     gs.messages.push((line, Color::Cyan));
                 }
                 IdentData::Nothing => {
-                    gs.messages.push(("Nothing to identify here.".into(), Color::Gray));
+                    gs.messages.push((t("Nothing to identify here."), Color::Gray));
                 }
             }
         }
@@ -298,14 +299,14 @@ pub(crate) fn use_scroll_on_item(
                 gs.inventory.backpack[item_idx].weapon.as_mut().unwrap().base_damage += 2;
                 let px = gs.player_x;
                 let py = gs.player_y;
-                gs.messages.push((format!("{} enchanted! (+2 dmg)", name), Color::Magenta));
+                gs.messages.push((tf("{name} enchanted! (+2 dmg)", &[("name", &name)]), Color::Magenta));
                 gs.animations.push(animation::cell_flash(px, py, '+', Color::Magenta));
             } else {
-                gs.messages.push(("Only weapons can be enchanted.".into(), Color::Gray));
+                gs.messages.push((t("Only weapons can be enchanted."), Color::Gray));
             }
         }
         _ => {
-            gs.messages.push(("This scroll can't target an item.".into(), Color::Gray));
+            gs.messages.push((t("This scroll can't target an item."), Color::Gray));
         }
     }
 }
@@ -357,7 +358,7 @@ pub(crate) fn use_scroll_at_pos(
                 gs.check_bounty_kill(dead);
             }
             gs.animations.push(animation::screen_shake(3));
-            gs.messages.push((format!("Targeted Fireball! Hit {} enemies for {} dmg!", hit_count, dmg), Color::Red));
+            gs.messages.push((tf("Targeted Fireball! Hit {count} enemies for {dmg} dmg!", &[("count", &hit_count.to_string()), ("dmg", &dmg.to_string())]), Color::Red));
         }
         ScrollKind::Lightning => {
             let dmg = (character.stats.intelligence as i32) * 4;
@@ -378,7 +379,7 @@ pub(crate) fn use_scroll_at_pos(
                         killed = true;
                         gs.animations.push(animation::death_burst(ex, ey, Color::Cyan, &mut gs.rng));
                     }
-                    gs.messages.push((format!("Lightning strikes {} for {}!", name, dmg), Color::Cyan));
+                    gs.messages.push((tf("Lightning strikes {name} for {dmg}!", &[("name", &name), ("dmg", &dmg.to_string())]), Color::Cyan));
                 }
                 if killed {
                     let drop = gs.gold_drop(character);
@@ -387,7 +388,7 @@ pub(crate) fn use_scroll_at_pos(
                     gs.check_bounty_kill(&entity_clone);
                 }
             } else {
-                gs.messages.push(("No target at that position!".into(), Color::Gray));
+                gs.messages.push((t("No target at that position!"), Color::Gray));
             }
         }
         ScrollKind::Teleport => {
@@ -395,19 +396,19 @@ pub(crate) fn use_scroll_at_pos(
                 if gs.game_map.is_walkable(tx, ty)
                     && !gs.entities.iter().any(|e| e.alive && e.x == tx && e.y == ty)
                 {
-                    gs.animations.push(animation::zone_transition("Teleport"));
+                    gs.animations.push(animation::zone_transition(&t("Teleport")));
                     gs.player_x = tx;
                     gs.player_y = ty;
-                    gs.messages.push((format!("Teleported to ({},{}).", tx, ty), Color::Magenta));
+                    gs.messages.push((tf("Teleported to ({x},{y}).", &[("x", &tx.to_string()), ("y", &ty.to_string())]), Color::Magenta));
                 } else {
-                    gs.messages.push(("Can't teleport there!".into(), Color::Red));
+                    gs.messages.push((t("Can't teleport there!"), Color::Red));
                 }
             } else {
-                gs.messages.push(("Choose a destination, not your own tile!".into(), Color::Gray));
+                gs.messages.push((t("Choose a destination, not your own tile!"), Color::Gray));
             }
         }
         _ => {
-            gs.messages.push(("This scroll doesn't target a map position.".into(), Color::Gray));
+            gs.messages.push((t("This scroll doesn't target a map position."), Color::Gray));
         }
     }
 }

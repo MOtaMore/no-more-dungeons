@@ -13,6 +13,7 @@ use serde::{Serialize, Deserialize};
 use crate::engine::Color;
 use crate::game::chargen::data::{Character, Talent};
 use crate::game::entity::random_monster_for_floor;
+use crate::game::i18n::{t, tf};
 use crate::game::state::GameState;
 use super::item::{Item, Material};
 
@@ -310,9 +311,9 @@ pub(crate) fn handle_shop_action(
                 if cursor == 0 {
                     let (repaired, total_cost) = repair_all_gear(&mut gs.inventory, &mut gs.gold);
                     if repaired > 0 {
-                        gs.messages.push((format!("Repaired {} items for {}g.", repaired, total_cost), Color::Green));
+                        gs.messages.push((tf("Repaired {count} items for {gold}g.", &[("count", &repaired.to_string()), ("gold", &total_cost.to_string())]), Color::Green));
                     } else {
-                        gs.messages.push(("Nothing to repair.".into(), Color::Gray));
+                        gs.messages.push((t("Nothing to repair."), Color::Gray));
                     }
                 } else {
                     let display_idx = cursor - 1;
@@ -334,17 +335,17 @@ pub(crate) fn handle_shop_action(
                 if cursor == 0 {
                     let (repaired, total_cost) = repair_all_gear(&mut gs.inventory, &mut gs.gold);
                     if repaired > 0 {
-                        gs.messages.push((format!("Repaired {} items for {}g.", repaired, total_cost), Color::Green));
+                        gs.messages.push((tf("Repaired {count} items for {gold}g.", &[("count", &repaired.to_string()), ("gold", &total_cost.to_string())]), Color::Green));
                     } else {
-                        gs.messages.push(("Nothing to repair.".into(), Color::Gray));
+                        gs.messages.push((t("Nothing to repair."), Color::Gray));
                     }
                 } else if cursor == 1 {
                     if gs.gold >= BACKPACK_UPGRADE_COST {
                         gs.gold -= BACKPACK_UPGRADE_COST;
                         gs.inventory.upgrade_backpack(BACKPACK_UPGRADE_AMOUNT);
-                        gs.messages.push((format!("Backpack expanded to {} slots! (-{}g)", gs.inventory.backpack_cap, BACKPACK_UPGRADE_COST), Color::Green));
+                        gs.messages.push((tf("Backpack expanded to {slots} slots! (-{gold}g)", &[("slots", &gs.inventory.backpack_cap.to_string()), ("gold", &BACKPACK_UPGRADE_COST.to_string())]), Color::Green));
                     } else {
-                        gs.messages.push((format!("Need {}g for backpack upgrade.", BACKPACK_UPGRADE_COST), Color::Red));
+                        gs.messages.push((tf("Need {gold}g for backpack upgrade.", &[("gold", &BACKPACK_UPGRADE_COST.to_string())]), Color::Red));
                     }
                 } else {
                     let display_idx = cursor - 2;
@@ -372,12 +373,12 @@ pub(crate) fn handle_shop_action(
                         gs.gold -= discounted;
                         let name = wpn.name.clone();
                         if gs.inventory.add(wpn) {
-                            gs.messages.push((format!("Bought {} for {}g.", name, discounted), Color::Green));
+                            gs.messages.push((tf("Bought {item} for {gold}g.", &[("item", &name), ("gold", &discounted.to_string())]), Color::Green));
                         } else {
-                            gs.messages.push(("Inventory full!".into(), Color::Red));
+                            gs.messages.push((t("Inventory full!"), Color::Red));
                         }
                     } else {
-                        gs.messages.push((format!("Need {}g.", discounted), Color::Red));
+                        gs.messages.push((tf("Need {gold}g.", &[("gold", &discounted.to_string())]), Color::Red));
                     }
                 } else if cursor == 1 {
                     let arm = super::armor::random_armor(&mut gs.rng, gs.floor as i32);
@@ -387,12 +388,12 @@ pub(crate) fn handle_shop_action(
                         gs.gold -= discounted;
                         let name = arm.name.clone();
                         if gs.inventory.add(arm) {
-                            gs.messages.push((format!("Bought {} for {}g.", name, discounted), Color::Green));
+                            gs.messages.push((tf("Bought {item} for {gold}g.", &[("item", &name), ("gold", &discounted.to_string())]), Color::Green));
                         } else {
-                            gs.messages.push(("Inventory full!".into(), Color::Red));
+                            gs.messages.push((t("Inventory full!"), Color::Red));
                         }
                     } else {
-                        gs.messages.push((format!("Need {}g.", discounted), Color::Red));
+                        gs.messages.push((tf("Need {gold}g.", &[("gold", &discounted.to_string())]), Color::Red));
                     }
                 }
             } else {
@@ -403,13 +404,13 @@ pub(crate) fn handle_shop_action(
                         .unwrap_or(5);
                     let sell_price = (base_price / 3).max(1) + cha_bonus;
                     gs.gold += sell_price;
-                    gs.messages.push((format!("Sold {} for {}g.", item.name, sell_price), Color::Cyan));
+                    gs.messages.push((tf("Sold {item} for {gold}g.", &[("item", &item.name), ("gold", &sell_price.to_string())]), Color::Cyan));
                 }
             }
         }
         NpcProfession::Hunter => {
             if gs.bounty_target.is_some() {
-                gs.messages.push(("Already have an active bounty!".into(), Color::DarkYellow));
+                gs.messages.push((t("Already have an active bounty!"), Color::DarkYellow));
             } else {
                 let kind = random_monster_for_floor(gs.floor, &mut gs.rng);
                 let count = gs.rng.range(2, 5) as u32;
@@ -423,7 +424,7 @@ pub(crate) fn handle_shop_action(
                 gs.bounty_required = count;
                 gs.bounty_kills = 0;
                 gs.bounty_reward = reward;
-                gs.messages.push((format!("Bounty: Kill {} {} for {}g!", count, kind.name(), reward), Color::DarkYellow));
+                gs.messages.push((tf("Bounty: Kill {count} {monster} for {gold}g!", &[("count", &count.to_string()), ("monster", &t(kind.name())), ("gold", &reward.to_string())]), Color::DarkYellow));
             }
         }
     }
@@ -436,7 +437,7 @@ fn try_upgrade_item(gs: &mut GameState, idx: usize, is_blacksmith: bool) {
         seamstress_can_upgrade(&gs.inventory.backpack[idx])
     };
     if !can_upgrade {
-        gs.messages.push(("Cannot upgrade this item.".into(), Color::Gray));
+        gs.messages.push((t("Cannot upgrade this item."), Color::Gray));
         return;
     }
     let cost = if is_blacksmith {
@@ -449,9 +450,9 @@ fn try_upgrade_item(gs: &mut GameState, idx: usize, is_blacksmith: bool) {
             gs.gold -= cost;
             apply_material_upgrade(&mut gs.inventory.backpack[idx], is_blacksmith);
             let name = gs.inventory.backpack[idx].name.clone();
-            gs.messages.push((format!("Upgraded to {}! (-{}g)", name, cost), Color::DarkYellow));
+            gs.messages.push((tf("Upgraded to {item}! (-{gold}g)", &[("item", &name), ("gold", &cost.to_string())]), Color::DarkYellow));
         } else {
-            gs.messages.push((format!("Need {}g for upgrade.", cost), Color::Red));
+            gs.messages.push((tf("Need {gold}g for upgrade.", &[("gold", &cost.to_string())]), Color::Red));
         }
     }
 }

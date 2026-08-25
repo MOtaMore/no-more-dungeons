@@ -2,6 +2,7 @@ use super::settings::{SettingsScreen, SettingsTab};
 use super::state::MenuState;
 use crate::engine::{Color, Glyph, Terminal, STYLE_BOLD};
 use crate::game::config::Config;
+use crate::game::i18n::{self, t, tf, Language};
 use crate::game::save;
 
 // ── Color palette for menu ──
@@ -35,15 +36,15 @@ pub fn draw_menu(terminal: &mut Terminal, menu: &MenuState, config: &Config) {
     // Footer hint
     let w = terminal.width();
     let h = terminal.height();
-    let hint = if menu.is_on_main() {
+    let hint = t(if menu.is_on_main() {
         "[W/S] Navigate  [Enter] Select  [Esc] Quit"
     } else if menu.is_on_load_select() {
         "[W/S] Navigate  [Enter] Load  [Esc] Back"
     } else {
         "[TAB] Tab  [W/S] Navigate  [A/D] Adjust  [Enter] Toggle  [Esc] Back"
-    };
+    });
     let hint_x = w.saturating_sub(hint.chars().count() as u32) / 2;
-    terminal.print(hint_x, h - 2, hint, DIM_FG, BG);
+    terminal.print(hint_x, h - 2, &hint, DIM_FG, BG);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -74,6 +75,7 @@ fn draw_main_menu(terminal: &mut Terminal, menu: &MenuState) {
     for (i, label) in entries.iter().enumerate() {
         let y = menu_y_start + 1 + i as u32;
         let is_selected = menu.main_cursor() == i;
+        let label = t(label);
 
         let fg;
         let bg;
@@ -86,16 +88,16 @@ fn draw_main_menu(terminal: &mut Terminal, menu: &MenuState) {
                 y,
                 Glyph::styled('>', fg, bg, STYLE_BOLD),
             );
-            terminal.print(box_x + 4, y, label, fg, bg);
+            terminal.print(box_x + 4, y, &label, fg, bg);
         } else {
             fg = NORMAL_FG;
             bg = BG;
-            terminal.print(box_x + 4, y, label, fg, bg);
+            terminal.print(box_x + 4, y, &label, fg, bg);
         }
     }
 
     // ── Version ──
-    terminal.print(2, h - 2, "v0.3.2", DIM_FG, BG);
+    terminal.print(2, h - 2, "v0.4.1", DIM_FG, BG);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -108,8 +110,8 @@ fn draw_load_select(terminal: &mut Terminal, menu: &MenuState) {
 
     terminal.draw_double_box(0, 0, w, h, BORDER, BG);
 
-    let title = "Load Game";
-    terminal.print_centered(2, title, TITLE_FG, BG);
+    let title = t("Load Game");
+    terminal.print_centered(2, &title, TITLE_FG, BG);
     terminal.draw_hsep(1, 3, w - 2, BORDER, BG);
 
     let slots = save::list_slots();
@@ -135,13 +137,20 @@ fn draw_load_select(terminal: &mut Terminal, menu: &MenuState) {
 
         match slot {
             Some(info) => {
-                let line1 = format!("Slot {} - {}", i + 1, info.name);
-                let line2 = format!("Floor {} | {} | Turn {}", info.floor, info.zone, info.turn);
+                let line1 = tf("Slot {n} - {name}", &[("n", &(i + 1).to_string()), ("name", &info.name)]);
+                let line2 = tf(
+                    "Floor {floor} | {zone} | Turn {turn}",
+                    &[
+                        ("floor", &info.floor.to_string()),
+                        ("zone", &info.zone),
+                        ("turn", &info.turn.to_string()),
+                    ],
+                );
                 terminal.print(box_x + 2, y + 1, &line1, fg, bg_color);
                 terminal.print(box_x + 2, y + 2, &line2, if is_selected { VALUE_FG } else { DIM_FG }, bg_color);
             }
             None => {
-                let line = format!("Slot {} - Empty", i + 1);
+                let line = tf("Slot {n} - Empty", &[("n", &(i + 1).to_string())]);
                 terminal.print(box_x + 2, y + 1, &line, DIM_FG, bg_color);
             }
         }
@@ -189,8 +198,8 @@ fn draw_settings(terminal: &mut Terminal, settings: &SettingsScreen, config: &Co
     terminal.draw_double_box(0, 0, w, h, BORDER, BG);
 
     // Title
-    let title = "Settings";
-    terminal.print_centered(2, title, TITLE_FG, BG);
+    let title = t("Settings");
+    terminal.print_centered(2, &title, TITLE_FG, BG);
     terminal.draw_hsep(1, 3, w - 2, BORDER, BG);
 
     // ── Tab bar ──
@@ -208,6 +217,7 @@ fn draw_settings(terminal: &mut Terminal, settings: &SettingsScreen, config: &Co
         SettingsTab::Graphics => draw_graphics_tab(terminal, settings, config, content_x, content_y, content_w),
         SettingsTab::Controls => draw_controls_tab(terminal, content_x, content_y, content_w),
         SettingsTab::Sound => draw_sound_tab(terminal, settings, config, content_x, content_y, content_w),
+        SettingsTab::Language => draw_language_tab(terminal, settings, config, content_x, content_y, content_w),
     }
 }
 
@@ -222,18 +232,17 @@ fn draw_tab_bar(terminal: &mut Terminal, active: SettingsTab, y: u32) {
         let x = start_x + i as u32 * tab_w;
         let is_active = *tab == active;
 
+        let label = t(tab.label());
         if is_active {
             // Active tab: bright background
             terminal.fill(x, y, tab_w, 1, ' ', SELECTED_FG, SELECTED_BG);
-            let label = tab.label();
             let lx = x + (tab_w - label.chars().count() as u32) / 2;
-            terminal.print(lx, y, label, SELECTED_FG, SELECTED_BG);
+            terminal.print(lx, y, &label, SELECTED_FG, SELECTED_BG);
         } else {
             // Inactive tab
             terminal.fill(x, y, tab_w, 1, ' ', DIM_FG, BG);
-            let label = tab.label();
             let lx = x + (tab_w - label.chars().count() as u32) / 2;
-            terminal.print(lx, y, label, DIM_FG, BG);
+            terminal.print(lx, y, &label, DIM_FG, BG);
         }
 
         // Separator between tabs
@@ -259,7 +268,8 @@ fn draw_graphics_tab(
     let mut cy = y + 1;
 
     // Section header
-    terminal.print(x, cy, "Graphics", ACCENT, BG);
+    let hdr = t("Graphics");
+    terminal.print(x, cy, &hdr, ACCENT, BG);
     cy += 2;
 
     // Row 0: CRT Filter toggle
@@ -273,15 +283,17 @@ fn draw_graphics_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, "CRT Filter", row_fg, row_bg);
+        let label = t("CRT Filter");
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
-        let (state_str, state_fg) = if config.crt_enabled {
-            (" ON ", ON_FG)
+        let (state_word, state_fg) = if config.crt_enabled {
+            (t("ON"), ON_FG)
         } else {
-            (" OFF", OFF_FG)
+            (t("OFF"), OFF_FG)
         };
+        let state_str = format!("{:^4}", state_word);
         terminal.print(x + 22, cy, "<", DIM_FG, row_bg);
-        terminal.print(x + 24, cy, state_str, state_fg, row_bg);
+        terminal.print(x + 24, cy, &state_str, state_fg, row_bg);
         terminal.print(x + 28, cy, ">", DIM_FG, row_bg);
     }
     cy += 2;
@@ -297,14 +309,15 @@ fn draw_graphics_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, "CRT Type", row_fg, row_bg);
+        let label = t("CRT Type");
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
-        let type_name = match config.crt_type {
+        let type_name = t(match config.crt_type {
             0 => "Classic",
             1 => "Flat",
             2 => "Curved",
             _ => "Classic",
-        };
+        });
         terminal.print(x + 22, cy, "<", DIM_FG, row_bg);
         let padded = format!("{:^7}", type_name);
         terminal.print(x + 24, cy, &padded, VALUE_FG, row_bg);
@@ -324,7 +337,8 @@ fn draw_graphics_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, "Curvature", row_fg, row_bg);
+        let label = t("Curvature");
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
         let bar_x = x + 25;
         terminal.print(bar_x - 2, cy, "<", DIM_FG, row_bg);
@@ -348,7 +362,8 @@ fn draw_graphics_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, "Vignette", row_fg, row_bg);
+        let label = t("Vignette");
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
         let bar_x = x + 25;
         terminal.print(bar_x - 2, cy, "<", DIM_FG, row_bg);
@@ -372,7 +387,8 @@ fn draw_graphics_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, "Intensity", row_fg, row_bg);
+        let label = t("Intensity");
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
         let bar_x = x + 25;
         terminal.print(bar_x - 2, cy, "<", DIM_FG, row_bg);
@@ -384,21 +400,11 @@ fn draw_graphics_tab(
     }
     cy += 3;
 
-    terminal.print(
-        x + 1,
-        cy,
-        "Simulates the curvature and scanlines",
-        DIM_FG,
-        BG,
-    );
+    let line1 = t("Simulates the curvature and scanlines");
+    terminal.print(x + 1, cy, &line1, DIM_FG, BG);
     cy += 1;
-    terminal.print(
-        x + 1,
-        cy,
-        "of a classic CRT monitor.",
-        DIM_FG,
-        BG,
-    );
+    let line2 = t("of a classic CRT monitor.");
+    terminal.print(x + 1, cy, &line2, DIM_FG, BG);
 }
 
 // ── Controls tab ──
@@ -406,10 +412,12 @@ fn draw_graphics_tab(
 fn draw_controls_tab(terminal: &mut Terminal, x: u32, y: u32, _w: u32) {
     let mut cy = y + 1;
 
-    terminal.print(x, cy, "Controls", ACCENT, BG);
+    let hdr = t("Controls");
+    terminal.print(x, cy, &hdr, ACCENT, BG);
     cy += 2;
 
-    terminal.print(x, cy, "Keyboard", ACCENT, BG);
+    let kb_hdr = t("Keyboard");
+    terminal.print(x, cy, &kb_hdr, ACCENT, BG);
     cy += 2;
 
     let bindings: &[(&str, &str)] = &[
@@ -430,26 +438,24 @@ fn draw_controls_tab(terminal: &mut Terminal, x: u32, y: u32, _w: u32) {
     ];
 
     for (label, keys) in bindings {
-        terminal.print(x + 1, cy, label, NORMAL_FG, BG);
+        let label = i18n::fit(&t(label), 34);
+        terminal.print(x + 1, cy, &label, NORMAL_FG, BG);
         // Right-align the key display
-        terminal.print(x + 30, cy, keys, KEY_FG, BG);
+        terminal.print(x + 36, cy, keys, KEY_FG, BG);
         cy += 1;
     }
 
     cy += 2;
-    terminal.print(
-        x + 1,
-        cy,
-        "Controls are not configurable in this version.",
-        DIM_FG,
-        BG,
-    );
+    let note = t("Controls are not configurable in this version.");
+    terminal.print(x + 1, cy, &note, DIM_FG, BG);
 
     cy += 2;
 
-    terminal.print(x, cy, "Gamepad", ACCENT, BG);
+    let gp_hdr = t("Gamepad");
+    terminal.print(x, cy, &gp_hdr, ACCENT, BG);
     cy += 2;
-    terminal.print(x + 1, cy, "Not available in this build.", DIM_FG, BG);
+    let gp_note = t("Not available in this build.");
+    terminal.print(x + 1, cy, &gp_note, DIM_FG, BG);
 }
 
 // ── Sound tab ──
@@ -464,7 +470,8 @@ fn draw_sound_tab(
 ) {
     let mut cy = y + 1;
 
-    terminal.print(x, cy, "Sound", ACCENT, BG);
+    let hdr = t("Sound");
+    terminal.print(x, cy, &hdr, ACCENT, BG);
     cy += 2;
 
     let rows: &[(&str, u8)] = &[
@@ -484,7 +491,8 @@ fn draw_sound_tab(
             terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
         }
 
-        terminal.print(x + 1, cy, label, row_fg, row_bg);
+        let label = t(label);
+        terminal.print(x + 1, cy, &label, row_fg, row_bg);
 
         // Volume bar
         let bar_x = x + 25;
@@ -501,13 +509,56 @@ fn draw_sound_tab(
     }
 
     cy += 1;
-    terminal.print(
-        x + 1,
-        cy,
-        "[A/D] Adjust volume   [Enter] Mute/Restore",
-        DIM_FG,
-        BG,
-    );
+    let hint = t("[A/D] Adjust volume   [Enter] Mute/Restore");
+    terminal.print(x + 1, cy, &hint, DIM_FG, BG);
+}
+
+// ── Language tab ──
+
+fn draw_language_tab(
+    terminal: &mut Terminal,
+    settings: &SettingsScreen,
+    config: &Config,
+    x: u32,
+    y: u32,
+    _w: u32,
+) {
+    let mut cy = y + 1;
+
+    let hdr = t("Language");
+    terminal.print(x, cy, &hdr, ACCENT, BG);
+    cy += 2;
+
+    let selected = settings.row == 0;
+    let row_fg = if selected { SELECTED_FG } else { NORMAL_FG };
+    let row_bg = if selected { SELECTED_BG } else { BG };
+
+    if selected {
+        terminal.fill(x - 1, cy, 50, 1, ' ', row_fg, row_bg);
+        terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
+    }
+
+    let label = t("Language");
+    terminal.print(x + 1, cy, &label, row_fg, row_bg);
+
+    let name = config.language.label();
+    let padded = format!("{:^11}", name);
+    terminal.print(x + 22, cy, "<", DIM_FG, row_bg);
+    terminal.print(x + 24, cy, &padded, VALUE_FG, row_bg);
+    terminal.print(x + 36, cy, ">", DIM_FG, row_bg);
+    cy += 2;
+
+    for (i, lang) in Language::ALL.iter().enumerate() {
+        let is_current = *lang == config.language;
+        let marker = if is_current { '>' } else { ' ' };
+        let fg = if is_current { VALUE_FG } else { DIM_FG };
+        let line = format!("{} {}", marker, lang.label());
+        terminal.print(x + 1, cy + i as u32, &line, fg, BG);
+    }
+    cy += Language::ALL.len() as u32 + 2;
+
+    let note = t("Changes apply immediately across the whole game.");
+    terminal.print(x + 1, cy, &note, DIM_FG, BG);
 }
 
 fn draw_volume_bar(terminal: &mut Terminal, x: u32, y: u32, w: u32, volume: u8, bg: Color) {

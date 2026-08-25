@@ -1,5 +1,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use discord_rich_presence::activity::{Activity, Assets, Button, Timestamps};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::game::i18n::{t, tf};
 
 #[cfg(not(target_arch = "wasm32"))]
 const DISCORD_INVITE: &str = "https://discord.gg/fseKBTNXCC";
@@ -54,7 +56,8 @@ impl GameDiscord {
 
     /// Presence: main menu.
     pub fn set_menu(&mut self) {
-        self.update("No More Dungeons", "In the Main Menu");
+        let state = t("In the Main Menu");
+        self.update("No More Dungeons", &state);
     }
 
     /// Presence: playing in the dungeon.
@@ -66,15 +69,16 @@ impl GameDiscord {
         hp: i32,
         max_hp: i32,
     ) {
-        let details = format!("{zone} \u{2014} Floor {depth}");
-        let state = format!("Level {level} \u{00b7} HP: {hp}/{max_hp}");
+        let details = tf("{zone} \u{2014} Floor {depth}", &[("zone", zone), ("depth", &depth.to_string())]);
+        let state = tf("Level {level} \u{00b7} HP: {hp}/{max_hp}", &[("level", &level.to_string()), ("hp", &hp.to_string()), ("max_hp", &max_hp.to_string())]);
         self.update(&details, &state);
     }
 
     /// Presence: game over.
     pub fn set_game_over(&mut self, depth: i32) {
-        let state = format!("Reached Floor {depth}");
-        self.update("Game Over", &state);
+        let title = t("Game Over");
+        let state = tf("Reached Floor {depth}", &[("depth", &depth.to_string())]);
+        self.update(&title, &state);
     }
 
     /// Disconnect cleanly.
@@ -106,7 +110,7 @@ impl GameDiscord {
                         .large_text("No More Dungeons"),
                 )
                 .timestamps(Timestamps::new().start(self.start_ts))
-                .buttons(vec![Button::new("Join the Discord", DISCORD_INVITE)]);
+                .buttons(vec![Button::new(t("Join the Discord"), DISCORD_INVITE)]);
 
             if c.set_activity(activity).is_err() {
                 if c.reconnect().is_ok() {
@@ -119,7 +123,7 @@ impl GameDiscord {
                                 .large_text("No More Dungeons"),
                         )
                         .timestamps(Timestamps::new().start(self.start_ts))
-                        .buttons(vec![Button::new("Join the Discord", DISCORD_INVITE)]);
+                        .buttons(vec![Button::new(t("Join the Discord"), DISCORD_INVITE)]);
                     let _ = c.set_activity(retry);
                 }
             }

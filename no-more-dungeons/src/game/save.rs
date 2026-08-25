@@ -17,6 +17,7 @@ use super::map::tile::GameMap;
 use super::potion::PotionDisguise;
 use super::rng::Rng;
 use crate::engine::Color;
+use crate::game::i18n::{t, tf};
 
 /// Maximum number of save slots.
 pub const MAX_SLOTS: usize = 3;
@@ -139,10 +140,10 @@ fn slot_path(slot: usize) -> PathBuf {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_game(slot: usize, data: &SaveData) -> Result<(), String> {
     let dir = saves_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create saves dir: {}", e))?;
-    let json = serde_json::to_string(data).map_err(|e| format!("Serialize error: {}", e))?;
+    fs::create_dir_all(&dir).map_err(|e| tf("Failed to create saves dir: {err}", &[("err", &e.to_string())]))?;
+    let json = serde_json::to_string(data).map_err(|e| tf("Serialize error: {err}", &[("err", &e.to_string())]))?;
     let path = slot_path(slot);
-    fs::write(&path, json).map_err(|e| format!("Write error: {}", e))?;
+    fs::write(&path, json).map_err(|e| tf("Write error: {err}", &[("err", &e.to_string())]))?;
     Ok(())
 }
 
@@ -153,15 +154,15 @@ pub fn load_game(slot: usize) -> Result<Option<SaveData>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let json = fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
+    let json = fs::read_to_string(&path).map_err(|e| tf("Read error: {err}", &[("err", &e.to_string())]))?;
     let mut data: SaveData =
-        serde_json::from_str(&json).map_err(|e| format!("Deserialize error: {}", e))?;
+        serde_json::from_str(&json).map_err(|e| tf("Deserialize error: {err}", &[("err", &e.to_string())]))?;
     // Basic validation.
     if data.game_map.width == 0 || data.game_map.height == 0 {
-        return Err("Corrupt save: invalid map dimensions".into());
+        return Err(t("Corrupt save: invalid map dimensions"));
     }
     if data.floor == 0 {
-        return Err("Corrupt save: floor must be >= 1".into());
+        return Err(t("Corrupt save: floor must be >= 1"));
     }
     // Re-initialize transient FOV data (skipped by serde).
     let n = (data.game_map.width * data.game_map.height) as usize;
@@ -184,7 +185,7 @@ pub fn list_slots() -> Vec<Option<SlotInfo>> {
             let name = val.get("character")?.get("name")?.as_str()?.to_string();
             let floor = val.get("floor")?.as_u64()? as u32;
             let turn = val.get("turn")?.as_u64()? as u32;
-            let zone = DungeonZone::from_floor(floor).name().to_string();
+            let zone = t(DungeonZone::from_floor(floor).name());
             Some(SlotInfo {
                 slot,
                 name,
@@ -225,32 +226,32 @@ fn slot_key(slot: usize) -> String {
 
 #[cfg(target_arch = "wasm32")]
 pub fn save_game(slot: usize, data: &SaveData) -> Result<(), String> {
-    let storage = storage().ok_or("No localStorage available")?;
-    let json = serde_json::to_string(data).map_err(|e| format!("Serialize error: {}", e))?;
+    let storage = storage().ok_or_else(|| t("No localStorage available"))?;
+    let json = serde_json::to_string(data).map_err(|e| tf("Serialize error: {err}", &[("err", &e.to_string())]))?;
     storage
         .set_item(&slot_key(slot), &json)
-        .map_err(|_| "Failed to write to localStorage".to_string())
+        .map_err(|_| t("Failed to write to localStorage"))
 }
 
 #[cfg(target_arch = "wasm32")]
 pub fn load_game(slot: usize) -> Result<Option<SaveData>, String> {
-    let storage = storage().ok_or("No localStorage available")?;
+    let storage = storage().ok_or_else(|| t("No localStorage available"))?;
     match storage.get_item(&slot_key(slot)) {
         Ok(Some(json)) => {
             let mut data: SaveData =
-                serde_json::from_str(&json).map_err(|e| format!("Deserialize error: {}", e))?;
+                serde_json::from_str(&json).map_err(|e| tf("Deserialize error: {err}", &[("err", &e.to_string())]))?;
             if data.game_map.width == 0 || data.game_map.height == 0 {
-                return Err("Corrupt save: invalid map dimensions".into());
+                return Err(t("Corrupt save: invalid map dimensions"));
             }
             if data.floor == 0 {
-                return Err("Corrupt save: floor must be >= 1".into());
+                return Err(t("Corrupt save: floor must be >= 1"));
             }
             let n = (data.game_map.width * data.game_map.height) as usize;
             data.game_map.visible = vec![false; n];
             Ok(Some(data))
         }
         Ok(None) => Ok(None),
-        Err(_) => Err("Failed to read from localStorage".to_string()),
+        Err(_) => Err(t("Failed to read from localStorage")),
     }
 }
 
@@ -267,7 +268,7 @@ pub fn list_slots() -> Vec<Option<SlotInfo>> {
             let name = val.get("character")?.get("name")?.as_str()?.to_string();
             let floor = val.get("floor")?.as_u64()? as u32;
             let turn = val.get("turn")?.as_u64()? as u32;
-            let zone = DungeonZone::from_floor(floor).name().to_string();
+            let zone = t(DungeonZone::from_floor(floor).name());
             Some(SlotInfo { slot, name, floor, zone, turn })
         })
         .collect()

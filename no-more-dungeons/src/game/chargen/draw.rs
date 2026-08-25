@@ -1,6 +1,7 @@
 use super::data::*;
 use super::state::{ChargenState, Step};
 use crate::engine::{Color, Glyph, Terminal, STYLE_BOLD, STYLE_NONE};
+use crate::game::i18n::{t, tf};
 
 // ── Color palette ──
 const BG: Color = Color::Black;
@@ -23,7 +24,8 @@ pub fn draw_chargen(terminal: &mut Terminal, state: &ChargenState) {
     terminal.draw_double_box(0, 0, w, h, BORDER, BG);
 
     // Title
-    terminal.print_centered(1, "Character Creation", TITLE_FG, BG);
+    let title = t("Character Creation");
+    terminal.print_centered(1, &title, TITLE_FG, BG);
     terminal.draw_hsep(1, 2, w - 2, BORDER, BG);
 
     // Step indicators
@@ -41,20 +43,27 @@ pub fn draw_chargen(terminal: &mut Terminal, state: &ChargenState) {
 
     // Footer
     let hint = match state.step {
-        Step::Name => "[Type] Enter name  [Enter] Confirm  [Esc] Cancel",
-        Step::Age => "[A/D] Change age  [Enter] Confirm  [Esc] Back",
-        Step::Class => "[W/S] Navigate  [Enter] Select  [Esc] Back",
-        Step::Subclass => "[W/S] Navigate  [Enter] Select  [Esc] Back",
-        Step::Talent => "[W/S] Navigate  [Enter] Select  [Esc] Back",
-        Step::Confirm => "[Enter/Y] Create  [Esc/N] Back",
+        Step::Name => t("[Type] Enter name  [Enter] Confirm  [Esc] Cancel"),
+        Step::Age => t("[A/D] Change age  [Enter] Confirm  [Esc] Back"),
+        Step::Class => t("[W/S] Navigate  [Enter] Select  [Esc] Back"),
+        Step::Subclass => t("[W/S] Navigate  [Enter] Select  [Esc] Back"),
+        Step::Talent => t("[W/S] Navigate  [Enter] Select  [Esc] Back"),
+        Step::Confirm => t("[Enter/Y] Create  [Esc/N] Back"),
     };
     let hint_x = w.saturating_sub(hint.len() as u32) / 2;
-    terminal.print(hint_x, h - 2, hint, DIM_FG, BG);
+    terminal.print(hint_x, h - 2, &hint, DIM_FG, BG);
 }
 
 fn draw_steps(terminal: &mut Terminal, current: Step, y: u32) {
     let w = terminal.width();
-    let steps = ["Name", "Age", "Class", "Spec", "Talent", "Done"];
+    let steps = [
+        t("Name"),
+        t("Age"),
+        t("Class"),
+        t("Spec"),
+        t("Talent"),
+        t("Done"),
+    ];
     let current_idx = current.index();
 
     let total_w: u32 = steps.iter().map(|s| s.len() as u32 + 3).sum::<u32>();
@@ -102,7 +111,8 @@ fn draw_name(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 10;
 
-    terminal.print_centered(cy, "What is your name, adventurer?", ACCENT, BG);
+    let prompt = t("What is your name, adventurer?");
+    terminal.print_centered(cy, &prompt, ACCENT, BG);
 
     let box_w = 30u32;
     let box_x = (w - box_w) / 2;
@@ -114,7 +124,8 @@ fn draw_name(terminal: &mut Terminal, state: &ChargenState) {
     terminal.print(nx, cy + 3, &display, VALUE_FG, BG);
 
     if state.name.len() < 2 {
-        terminal.print_centered(cy + 6, "(minimum 2 characters)", DIM_FG, BG);
+        let hint = t("(minimum 2 characters)");
+        terminal.print_centered(cy + 6, &hint, DIM_FG, BG);
     }
 }
 
@@ -126,7 +137,8 @@ fn draw_age(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 10;
 
-    terminal.print_centered(cy, "How old are you?", ACCENT, BG);
+    let prompt = t("How old are you?");
+    terminal.print_centered(cy, &prompt, ACCENT, BG);
 
     let box_w = 20u32;
     let box_x = (w - box_w) / 2;
@@ -149,7 +161,8 @@ fn draw_class(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 8;
 
-    terminal.print_centered(cy, "Choose your class", ACCENT, BG);
+    let prompt = t("Choose your class");
+    terminal.print_centered(cy, &prompt, ACCENT, BG);
 
     let box_w = 40u32.min(w - 4);
     let box_h = Class::ALL.len() as u32 + 4;
@@ -159,13 +172,14 @@ fn draw_class(terminal: &mut Terminal, state: &ChargenState) {
     for (i, class) in Class::ALL.iter().enumerate() {
         let y = cy + 4 + i as u32;
         let selected = state.class_cursor == i;
+        let name = t(class.name());
 
         if selected {
             terminal.fill(box_x + 1, y, box_w - 2, 1, ' ', SELECTED_FG, SELECTED_BG);
             terminal.set(box_x + 2, y, Glyph::styled('>', SELECTED_FG, SELECTED_BG, STYLE_BOLD));
-            terminal.print(box_x + 4, y, class.name(), SELECTED_FG, SELECTED_BG);
+            terminal.print(box_x + 4, y, &name, SELECTED_FG, SELECTED_BG);
         } else {
-            terminal.print(box_x + 4, y, class.name(), NORMAL_FG, BG);
+            terminal.print(box_x + 4, y, &name, NORMAL_FG, BG);
         }
     }
 
@@ -173,11 +187,11 @@ fn draw_class(terminal: &mut Terminal, state: &ChargenState) {
     let desc_y = cy + 3 + box_h + 1;
     let sel_class = Class::ALL[state.class_cursor];
     let desc = match sel_class {
-        Class::Warrior => "Masters of melee combat. Strong and resilient.",
-        Class::Archer => "Expert marksmen. Agile and perceptive.",
-        Class::Mage => "Wielders of arcane power. Intelligent and wise.",
+        Class::Warrior => t("Masters of melee combat. Strong and resilient."),
+        Class::Archer => t("Expert marksmen. Agile and perceptive."),
+        Class::Mage => t("Wielders of arcane power. Intelligent and wise."),
     };
-    terminal.print_centered(desc_y, desc, DIM_FG, BG);
+    terminal.print_centered(desc_y, &desc, DIM_FG, BG);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -188,7 +202,10 @@ fn draw_subclass(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 8;
 
-    let header = format!("{} - Choose specialization", state.class.name());
+    let header = tf(
+        "{class} - Choose specialization",
+        &[("class", &t(state.class.name()))],
+    );
     terminal.print_centered(cy, &header, ACCENT, BG);
 
     let subs = state.class.subclasses();
@@ -200,25 +217,28 @@ fn draw_subclass(terminal: &mut Terminal, state: &ChargenState) {
     for (i, sub) in subs.iter().enumerate() {
         let y = cy + 4 + i as u32;
         let selected = state.sub_cursor == i;
+        let name = t(sub.name());
 
         if selected {
             terminal.fill(box_x + 1, y, box_w - 2, 1, ' ', SELECTED_FG, SELECTED_BG);
             terminal.set(box_x + 2, y, Glyph::styled('>', SELECTED_FG, SELECTED_BG, STYLE_BOLD));
-            terminal.print(box_x + 4, y, sub.name(), SELECTED_FG, SELECTED_BG);
+            terminal.print(box_x + 4, y, &name, SELECTED_FG, SELECTED_BG);
         } else {
-            terminal.print(box_x + 4, y, sub.name(), NORMAL_FG, BG);
+            terminal.print(box_x + 4, y, &name, NORMAL_FG, BG);
         }
     }
 
     // Description + recommended stats
     let desc_y = cy + 3 + box_h + 1;
     let sub = subs[state.sub_cursor];
-    terminal.print_centered(desc_y, sub.description(), DIM_FG, BG);
+    let desc = t(sub.description());
+    terminal.print_centered(desc_y, &desc, DIM_FG, BG);
 
     // Show recommended stats
     let offsets = sub.recommended_stats();
     let stats_y = desc_y + 2;
-    terminal.print_centered(stats_y, "Resulting stats:", DIM_FG, BG);
+    let resulting_stats = t("Resulting stats:");
+    terminal.print_centered(stats_y, &resulting_stats, DIM_FG, BG);
 
     let mut stat_line = String::new();
     for i in 0..6 {
@@ -226,7 +246,7 @@ fn draw_subclass(terminal: &mut Terminal, state: &ChargenState) {
             stat_line.push_str("  ");
         }
         let val = (4i8 + offsets[i]).max(1);
-        stat_line.push_str(&format!("{}: {}", STAT_SHORT[i], val));
+        stat_line.push_str(&format!("{}: {}", t(STAT_SHORT[i]), val));
     }
     terminal.print_centered(stats_y + 1, &stat_line, STAT_FG, BG);
 }
@@ -239,7 +259,8 @@ fn draw_talent(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 7;
 
-    terminal.print_centered(cy, "Choose a Talent (or none)", ACCENT, BG);
+    let prompt = t("Choose a Talent (or none)");
+    terminal.print_centered(cy, &prompt, ACCENT, BG);
 
     let box_w = 50u32.min(w - 4);
     let entries = Talent::ALL.len() + 1; // +1 for "None"
@@ -250,13 +271,14 @@ fn draw_talent(terminal: &mut Terminal, state: &ChargenState) {
     for (i, talent) in Talent::ALL.iter().enumerate() {
         let y = cy + 4 + i as u32;
         let selected = state.talent_cursor == i;
+        let name = t(talent.name());
 
         if selected {
             terminal.fill(box_x + 1, y, box_w - 2, 1, ' ', SELECTED_FG, SELECTED_BG);
             terminal.set(box_x + 2, y, Glyph::styled('>', SELECTED_FG, SELECTED_BG, STYLE_BOLD));
-            terminal.print(box_x + 4, y, talent.name(), SELECTED_FG, SELECTED_BG);
+            terminal.print(box_x + 4, y, &name, SELECTED_FG, SELECTED_BG);
         } else {
-            terminal.print(box_x + 4, y, talent.name(), NORMAL_FG, BG);
+            terminal.print(box_x + 4, y, &name, NORMAL_FG, BG);
         }
     }
 
@@ -264,12 +286,13 @@ fn draw_talent(terminal: &mut Terminal, state: &ChargenState) {
     {
         let y = cy + 4 + Talent::ALL.len() as u32;
         let selected = state.talent_cursor == Talent::ALL.len();
+        let none_label = t("None");
         if selected {
             terminal.fill(box_x + 1, y, box_w - 2, 1, ' ', SELECTED_FG, SELECTED_BG);
             terminal.set(box_x + 2, y, Glyph::styled('>', SELECTED_FG, SELECTED_BG, STYLE_BOLD));
-            terminal.print(box_x + 4, y, "None", SELECTED_FG, SELECTED_BG);
+            terminal.print(box_x + 4, y, &none_label, SELECTED_FG, SELECTED_BG);
         } else {
-            terminal.print(box_x + 4, y, "None", DIM_FG, BG);
+            terminal.print(box_x + 4, y, &none_label, DIM_FG, BG);
         }
     }
 
@@ -277,9 +300,11 @@ fn draw_talent(terminal: &mut Terminal, state: &ChargenState) {
     let desc_y = cy + 3 + box_h + 1;
     if state.talent_cursor < Talent::ALL.len() {
         let talent = Talent::ALL[state.talent_cursor];
-        terminal.print_centered(desc_y, talent.description(), DIM_FG, BG);
+        let desc = t(talent.description());
+        terminal.print_centered(desc_y, &desc, DIM_FG, BG);
     } else {
-        terminal.print_centered(desc_y, "Proceed without any talent.", DIM_FG, BG);
+        let none_desc = t("Proceed without any talent.");
+        terminal.print_centered(desc_y, &none_desc, DIM_FG, BG);
     }
 }
 
@@ -291,7 +316,8 @@ fn draw_confirm(terminal: &mut Terminal, state: &ChargenState) {
     let w = terminal.width();
     let cy = 7;
 
-    terminal.print_centered(cy, "Confirm your character", ACCENT, BG);
+    let title = t("Confirm your character");
+    terminal.print_centered(cy, &title, ACCENT, BG);
 
     let box_w = 50u32.min(w - 4);
     let box_x = (w - box_w) / 2;
@@ -301,31 +327,40 @@ fn draw_confirm(terminal: &mut Terminal, state: &ChargenState) {
     let mut y = cy + 4;
 
     // Name & Age
-    terminal.print(x, y, "Name:", NORMAL_FG, BG);
+    let name_label = t("Name:");
+    terminal.print(x, y, &name_label, NORMAL_FG, BG);
     terminal.print(x + 8, y, &state.name, VALUE_FG, BG);
     y += 1;
-    terminal.print(x, y, "Age:", NORMAL_FG, BG);
+    let age_label = t("Age:");
+    terminal.print(x, y, &age_label, NORMAL_FG, BG);
     terminal.print(x + 8, y, &format!("{}", state.age), VALUE_FG, BG);
     y += 2;
 
     // Class
-    terminal.print(x, y, "Class:", NORMAL_FG, BG);
-    terminal.print(x + 8, y, state.class.name(), VALUE_FG, BG);
+    let class_label = t("Class:");
+    terminal.print(x, y, &class_label, NORMAL_FG, BG);
+    let class_name = t(state.class.name());
+    terminal.print(x + 8, y, &class_name, VALUE_FG, BG);
     y += 1;
     if let Some(sub) = state.subclass {
-        terminal.print(x, y, "Spec:", NORMAL_FG, BG);
-        terminal.print(x + 8, y, sub.name(), VALUE_FG, BG);
+        let spec_label = t("Spec:");
+        terminal.print(x, y, &spec_label, NORMAL_FG, BG);
+        let sub_name = t(sub.name());
+        terminal.print(x + 8, y, &sub_name, VALUE_FG, BG);
     }
     y += 2;
 
     // Stats
-    terminal.print(x, y, "Stats", ACCENT, BG);
+    let stats_label = t("Stats");
+    terminal.print(x, y, &stats_label, ACCENT, BG);
     y += 1;
     terminal.draw_hsep(x, y, 30, BORDER, BG);
     y += 1;
     for i in 0..6 {
-        terminal.print(x + 1, y, STAT_SHORT[i], STAT_FG, BG);
-        terminal.print(x + 6, y, STAT_NAMES[i], NORMAL_FG, BG);
+        let short = t(STAT_SHORT[i]);
+        let full = t(STAT_NAMES[i]);
+        terminal.print(x + 1, y, &short, STAT_FG, BG);
+        terminal.print(x + 6, y, &full, NORMAL_FG, BG);
         let val_str = format!("{:2}", state.stats.get(i));
         terminal.print(x + 22, y, &val_str, VALUE_FG, BG);
         y += 1;
@@ -333,14 +368,18 @@ fn draw_confirm(terminal: &mut Terminal, state: &ChargenState) {
     y += 1;
 
     // Talent
-    terminal.print(x, y, "Talent:", NORMAL_FG, BG);
+    let talent_label = t("Talent:");
+    terminal.print(x, y, &talent_label, NORMAL_FG, BG);
     if let Some(talent) = state.talent {
-        terminal.print(x + 9, y, talent.name(), VALUE_FG, BG);
+        let talent_name = t(talent.name());
+        terminal.print(x + 9, y, &talent_name, VALUE_FG, BG);
     } else {
-        terminal.print(x + 9, y, "None", DIM_FG, BG);
+        let none_label = t("None");
+        terminal.print(x + 9, y, &none_label, DIM_FG, BG);
     }
 
     // Prompt
     let prompt_y = cy + 25;
-    terminal.print_centered(prompt_y, "[Enter/Y] Confirm   [Esc/N] Go back", DIM_FG, BG);
+    let confirm_hint = t("[Enter/Y] Confirm   [Esc/N] Go back");
+    terminal.print_centered(prompt_y, &confirm_hint, DIM_FG, BG);
 }

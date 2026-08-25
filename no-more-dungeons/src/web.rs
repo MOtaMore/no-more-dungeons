@@ -53,6 +53,7 @@ impl App {
         let terminal = Terminal::new(gw, gh);
         let renderer = Renderer::new(gw, gh, SCALE);
         let config = Config::load();
+        crate::game::i18n::set_language(config.language);
         let audio = AudioEngine::new();
         let mut discord = GameDiscord::new();
         discord.set_menu();

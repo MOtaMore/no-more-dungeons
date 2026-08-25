@@ -1,3 +1,4 @@
+use super::i18n::Language;
 use serde::{Serialize, Deserialize};
 #[cfg(not(target_arch = "wasm32"))]
 use std::fs;
@@ -27,6 +28,10 @@ pub struct Config {
     pub music_volume: u8,
     pub sfx_volume: u8,
     pub ambient_volume: u8,
+
+    // ── Language ──
+    #[serde(default)]
+    pub language: Language,
 }
 
 fn default_crt_type() -> u8 { 0 }
@@ -45,6 +50,7 @@ impl Default for Config {
             music_volume: 80,
             sfx_volume: 80,
             ambient_volume: 60,
+            language: Language::En,
         }
     }
 }

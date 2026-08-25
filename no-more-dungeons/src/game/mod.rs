@@ -10,6 +10,7 @@ pub mod discord;
 pub mod draw;
 pub mod dungeon;
 pub mod entity;
+pub mod i18n;
 pub mod inventory;
 pub mod item;
 pub mod map;

@@ -60,11 +60,7 @@ If you bump the `wasm-bindgen` dependency in `Cargo.toml`, reinstall
 ```bash
 cargo build --release --target wasm32-unknown-unknown --lib
 
-wasm-bindgen \
-  target/wasm32-unknown-unknown/release/no_more_dungeons.wasm \
-  --out-dir web \
-  --target web \
-  --no-typescript
+wasm-bindgen target/wasm32-unknown-unknown/release/no_more_dungeons.wasm --out-dir web -target web --no-typescript
 ```
 
 This produces `web/no_more_dungeons.js` and `web/no_more_dungeons_bg.wasm` (exact

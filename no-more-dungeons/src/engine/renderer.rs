@@ -120,7 +120,7 @@ impl Renderer {
                 continue;
             }
 
-            // Get the glyph bitmap (variable width, 12 rows)
+            // Get the glyph bitmap (variable width, CELL_H rows)
             if let Some((glyph_width, bitmap)) = font::glyph_bitmap(cell.ch) {
                 let glyph_width = glyph_width.min(CELL_W);  // Clamp to cell width
 

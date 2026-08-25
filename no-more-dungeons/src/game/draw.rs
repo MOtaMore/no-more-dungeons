@@ -9,6 +9,7 @@ use crate::game::npc;
 use crate::game::potion::PotionDisguise;
 use crate::game::save;
 use crate::game::state::{GameLayout, GameState};
+use crate::game::i18n::{self, t, tf};
 
 pub(crate) fn apply_fov_overlay(terminal: &mut Terminal, viewport: &Viewport, game_map: &map::GameMap, px: i32, py: i32, fov_radius: i32) {
     let radius = fov_radius;
@@ -61,17 +62,19 @@ pub(crate) fn draw_frame(terminal: &mut Terminal, layout: &GameLayout) {
         terminal.put_char(mw - 1, row, box_chars::V, border_fg, border_bg);
     }
 
+    let status_title = format!(" {} ", t("Status"));
     terminal.draw_box_title(
         layout.stats_x - 1, 0,
         layout.stats_w + 1, layout.map_h + 1,
-        " Status ",
+        &status_title,
         border_fg, border_bg,
     );
 
+    let log_title = format!(" {} ", t("Log"));
     terminal.draw_box_title(
         0, layout.log_y - 1,
         layout.grid_w, layout.log_h + 2,
-        " Log ",
+        &log_title,
         border_fg, border_bg,
     );
 }
@@ -92,29 +95,37 @@ pub(crate) fn draw_stats_panel(
     terminal.print(x, y, &character.name, Color::Yellow, bg);
     y += 1;
     let zone = DungeonZone::from_floor(floor);
-    terminal.print(x, y, &format!("F{} {} | Lv.{}", floor, zone.name(), level), Color::DarkYellow, bg);
+    let avail = layout.stats_w.saturating_sub(1) as usize;
+    let floor_line = i18n::fit(&tf("F{floor} {zone}", &[("floor", &floor.to_string()), ("zone", &t(zone.name()))]), avail);
+    terminal.print(x, y, &floor_line, Color::DarkYellow, bg);
+    y += 1;
+    let level_line = i18n::fit(&tf("Lv.{level}", &[("level", &level.to_string())]), avail);
+    terminal.print(x, y, &level_line, Color::DarkYellow, bg);
     y += 1;
     terminal.draw_hsep(x, y, layout.stats_w.saturating_sub(2), Color::DarkCyan, bg);
     y += 1;
 
     let bar_w = layout.stats_w.saturating_sub(13).max(4);
     let hp_ratio = (hp as f32 / max_hp as f32).clamp(0.0, 1.0);
-    terminal.print(x, y, "HP:", fg, bg);
+    let hp_label = t("HP:");
+    terminal.print(x, y, &hp_label, fg, bg);
     terminal.draw_hbar(x + 4, y, bar_w, hp_ratio, Color::Green, Color::DarkRed, Color::DarkGreen);
     terminal.print(x + 4 + bar_w + 1, y, &format!("{}/{}", hp, max_hp), val, bg);
     y += 1;
 
     let xp_ratio = if xp_next > 0 { (xp as f32 / xp_next as f32).clamp(0.0, 1.0) } else { 1.0 };
-    terminal.print(x, y, "XP:", fg, bg);
+    let xp_label = t("XP:");
+    terminal.print(x, y, &xp_label, fg, bg);
     terminal.draw_hbar(x + 4, y, bar_w, xp_ratio, Color::Rgb(180, 140, 255), Color::Rgb(40, 30, 60), Color::Rgb(100, 80, 160));
     terminal.print(x + 4 + bar_w + 1, y, &format!("{}/{}", xp, xp_next), val, bg);
     y += 1;
 
-    terminal.print(x, y, &format!("Gold: {}", gold), Color::DarkYellow, bg);
+    terminal.print(x, y, &tf("Gold: {gold}", &[("gold", &gold.to_string())]), Color::DarkYellow, bg);
     y += 2;
 
     for i in 0..6 {
-        terminal.print(x, y, STAT_SHORT[i], Color::DarkYellow, bg);
+        let short = t(STAT_SHORT[i]);
+        terminal.print(x, y, &short, Color::DarkYellow, bg);
         terminal.print(x + 5, y, &format!("{}", character.stats.get(i)), val, bg);
         y += 1;
     }
@@ -123,15 +134,17 @@ pub(crate) fn draw_stats_panel(
     y += 1;
 
     if let Some(ref item) = inventory.main_hand {
-        terminal.print(x, y, "Wpn:", fg, bg);
+        let wpn_label = t("Wpn:");
+        terminal.print(x, y, &wpn_label, fg, bg);
         let name_color = item.weapon.as_ref().map(|w| w.status.color()).unwrap_or(Color::White);
         let star = item.weapon.as_ref().map_or(false, |w| w.is_specialty(character.subclass));
-        let wpn_name = if star { format!("*{}", item.name) } else { item.name.clone() };
+        let item_name_t = i18n::t_compound(&item.name);
+        let wpn_name = if star { format!("*{}", item_name_t) } else { item_name_t };
         terminal.print(x + 5, y, &wpn_name, name_color, bg);
         y += 1;
         if let Some(ref w) = item.weapon {
             let dur_info = if w.is_broken() {
-                " [BROKEN]".to_string()
+                format!(" [{}]", t("BROKEN"))
             } else {
                 format!(" ({}/{})", w.current_durability, w.max_durability())
             };
@@ -141,18 +154,18 @@ pub(crate) fn draw_stats_panel(
             y += 1;
         }
     } else {
-        terminal.print(x, y, "Wpn: (none)", Color::DarkGray, bg);
+        terminal.print(x, y, &t("Wpn: (none)"), Color::DarkGray, bg);
         y += 1;
     }
 
     let total_def = inventory.total_defense(character.subclass);
-    terminal.print(x, y, &format!("DEF: {}", total_def), if total_def > 0 { Color::Cyan } else { Color::DarkGray }, bg);
+    terminal.print(x, y, &tf("DEF: {def}", &[("def", &total_def.to_string())]), if total_def > 0 { Color::Cyan } else { Color::DarkGray }, bg);
     y += 1;
 
     if let Some(target) = bounty_target {
         terminal.draw_hsep(x, y, layout.stats_w.saturating_sub(2), Color::DarkCyan, bg);
         y += 1;
-        terminal.print(x, y, &format!("Hunt: {}", target.name()), Color::DarkYellow, bg);
+        terminal.print(x, y, &tf("Hunt: {name}", &[("name", &t(target.name()))]), Color::DarkYellow, bg);
         y += 1;
         terminal.print(x, y, &format!("  {}/{} ({}g)", bounty_kills, bounty_required, bounty_reward), Color::Gray, bg);
         y += 1;
@@ -161,7 +174,7 @@ pub(crate) fn draw_stats_panel(
     terminal.draw_hsep(x, y, layout.stats_w.saturating_sub(2), Color::DarkCyan, bg);
     y += 1;
 
-    terminal.print(x, y, "[Ctrl+G] Controls", Color::DarkCyan, bg);
+    terminal.print(x, y, &tf("[Ctrl+G] {controls}", &[("controls", &t("Controls"))]), Color::DarkCyan, bg);
 }
 
 pub(crate) fn draw_controls_guide(terminal: &mut Terminal, layout: &GameLayout) {
@@ -177,63 +190,90 @@ pub(crate) fn draw_controls_guide(terminal: &mut Terminal, layout: &GameLayout) 
 
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkCyan, bg);
-    terminal.print(bx + 2, by, " Controls Guide ", title_fg, bg);
+    let controls_guide_title = format!(" {} ", t("Controls Guide"));
+    terminal.print(bx + 2, by, &controls_guide_title, title_fg, bg);
 
     let mut y = by + 2;
     let x = bx + 2;
     let kx = x + 20;
 
-    terminal.print(x, y, "-- Movement --", section_fg, bg); y += 1;
+    let movement_hdr = format!("-- {} --", t("Movement"));
+    terminal.print(x, y, &movement_hdr, section_fg, bg); y += 1;
     terminal.print(x, y, "[WASD / Arrows]", key_fg, bg);
-    terminal.print(kx, y, "Move", desc_fg, bg); y += 1;
+    let move_s = t("Move");
+    terminal.print(kx, y, &move_s, desc_fg, bg); y += 1;
     terminal.print(x, y, "[. / Space]", key_fg, bg);
-    terminal.print(kx, y, "Wait a turn", desc_fg, bg); y += 1;
+    let wait_turn = t("Wait a turn");
+    terminal.print(kx, y, &wait_turn, desc_fg, bg); y += 1;
     terminal.print(x, y, "[Shift + <]  (>)", key_fg, bg);
-    terminal.print(kx + 2, y, "Descend stairs", desc_fg, bg); y += 2;
+    let descend_stairs = t("Descend stairs");
+    terminal.print(kx + 2, y, &descend_stairs, desc_fg, bg); y += 2;
 
-    terminal.print(x, y, "-- Combat --", section_fg, bg); y += 1;
+    let combat_hdr = format!("-- {} --", t("Combat"));
+    terminal.print(x, y, &combat_hdr, section_fg, bg); y += 1;
     terminal.print(x, y, "[E]", key_fg, bg);
-    terminal.print(kx, y, "Interact / Melee attack", desc_fg, bg); y += 1;
+    let interact_melee = t("Interact / Melee attack");
+    terminal.print(kx, y, &interact_melee, desc_fg, bg); y += 1;
     terminal.print(x, y, "[Ctrl+E]", key_fg, bg);
-    terminal.print(kx, y, "Melee grid attack", desc_fg, bg); y += 1;
+    let melee_grid = t("Melee grid attack");
+    terminal.print(kx, y, &melee_grid, desc_fg, bg); y += 1;
     terminal.print(x, y, "[F]", key_fg, bg);
-    terminal.print(kx, y, "Ranged targeting mode", desc_fg, bg); y += 1;
+    let ranged_mode = t("Ranged targeting mode");
+    terminal.print(kx, y, &ranged_mode, desc_fg, bg); y += 1;
     terminal.print(x, y, "  [WASD / Arrows]", key_fg, bg);
-    terminal.print(kx + 2, y, "Move aim cursor", desc_fg, bg); y += 1;
+    let move_aim = t("Move aim cursor");
+    terminal.print(kx + 2, y, &move_aim, desc_fg, bg); y += 1;
     terminal.print(x, y, "  [Tab]", key_fg, bg);
-    terminal.print(kx + 2, y, "Cycle next target", desc_fg, bg); y += 1;
+    let cycle_target = t("Cycle next target");
+    terminal.print(kx + 2, y, &cycle_target, desc_fg, bg); y += 1;
     terminal.print(x, y, "  [Enter]", key_fg, bg);
-    terminal.print(kx + 2, y, "Fire", desc_fg, bg); y += 1;
+    let fire_s = t("Fire");
+    terminal.print(kx + 2, y, &fire_s, desc_fg, bg); y += 1;
     terminal.print(x, y, "  [ESC / F]", key_fg, bg);
-    terminal.print(kx + 2, y, "Cancel targeting", desc_fg, bg); y += 2;
+    let cancel_targeting = t("Cancel targeting");
+    terminal.print(kx + 2, y, &cancel_targeting, desc_fg, bg); y += 2;
 
-    terminal.print(x, y, "-- Inventory  [I] --", section_fg, bg); y += 1;
+    let inventory_hdr = format!("-- {}  [I] --", t("Inventory"));
+    terminal.print(x, y, &inventory_hdr, section_fg, bg); y += 1;
     terminal.print(x, y, "[Enter]", key_fg, bg);
-    terminal.print(kx, y, "Equip weapon", desc_fg, bg); y += 1;
+    let equip_weapon = t("Equip weapon");
+    terminal.print(kx, y, &equip_weapon, desc_fg, bg); y += 1;
     terminal.print(x, y, "[A]", key_fg, bg);
-    terminal.print(kx, y, "Equip armor", desc_fg, bg); y += 1;
+    let equip_armor = t("Equip armor");
+    terminal.print(kx, y, &equip_armor, desc_fg, bg); y += 1;
     terminal.print(x, y, "[U]", key_fg, bg);
-    terminal.print(kx, y, "Unequip weapon", desc_fg, bg); y += 1;
+    let unequip_weapon = t("Unequip weapon");
+    terminal.print(kx, y, &unequip_weapon, desc_fg, bg); y += 1;
     terminal.print(x, y, "[1-4]", key_fg, bg);
-    terminal.print(kx, y, "Unequip armor slot", desc_fg, bg); y += 1;
+    let unequip_armor_slot = t("Unequip armor slot");
+    terminal.print(kx, y, &unequip_armor_slot, desc_fg, bg); y += 1;
     terminal.print(x, y, "[D]", key_fg, bg);
-    terminal.print(kx, y, "Use consumable", desc_fg, bg); y += 1;
+    let use_consumable = t("Use consumable");
+    terminal.print(kx, y, &use_consumable, desc_fg, bg); y += 1;
     terminal.print(x, y, "[X]", key_fg, bg);
-    terminal.print(kx, y, "Drop item", desc_fg, bg); y += 2;
+    let drop_item = t("Drop item");
+    terminal.print(kx, y, &drop_item, desc_fg, bg); y += 2;
 
-    terminal.print(x, y, "-- System --", section_fg, bg); y += 1;
+    let system_hdr = format!("-- {} --", t("System"));
+    terminal.print(x, y, &system_hdr, section_fg, bg); y += 1;
     terminal.print(x, y, "[Ctrl+I]", key_fg, bg);
-    terminal.print(kx, y, "Character sheet", desc_fg, bg); y += 1;
+    let character_sheet = t("Character sheet");
+    terminal.print(kx, y, &character_sheet, desc_fg, bg); y += 1;
     terminal.print(x, y, "[Ctrl+S]", key_fg, bg);
-    terminal.print(kx, y, "Save game", desc_fg, bg); y += 1;
+    let save_game = t("Save game");
+    terminal.print(kx, y, &save_game, desc_fg, bg); y += 1;
     terminal.print(x, y, "[Ctrl+G]", key_fg, bg);
-    terminal.print(kx, y, "This guide", desc_fg, bg); y += 1;
+    let this_guide = t("This guide");
+    terminal.print(kx, y, &this_guide, desc_fg, bg); y += 1;
     terminal.print(x, y, "[F1]", key_fg, bg);
-    terminal.print(kx, y, "Toggle CRT effect", desc_fg, bg); y += 1;
+    let toggle_crt = t("Toggle CRT effect");
+    terminal.print(kx, y, &toggle_crt, desc_fg, bg); y += 1;
     terminal.print(x, y, "[ESC]", key_fg, bg);
-    terminal.print(kx, y, "Quit / Back / Cancel", desc_fg, bg); y += 2;
+    let quit_back_cancel = t("Quit / Back / Cancel");
+    terminal.print(kx, y, &quit_back_cancel, desc_fg, bg); y += 2;
 
-    terminal.print(x, y, "[ESC / G] Close this guide", Color::DarkGray, bg);
+    let close_guide = t("[ESC / G] Close this guide");
+    terminal.print(x, y, &close_guide, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_log_panel(terminal: &mut Terminal, layout: &GameLayout, messages: &[(String, Color)]) {
@@ -259,7 +299,7 @@ pub(crate) fn draw_dialogue_box(terminal: &mut Terminal, layout: &GameLayout, np
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkCyan, bg);
 
-    let name = npc.name();
+    let name = t(npc.name());
     terminal.print(bx + 2, by, &format!(" {} ", name), Color::Yellow, bg);
 
     if let EntityKind::Npc(ref data) = npc.kind {
@@ -267,7 +307,8 @@ pub(crate) fn draw_dialogue_box(terminal: &mut Terminal, layout: &GameLayout, np
         terminal.print_wrap(bx + 2, by + 2, w - 4, h - 4, text, Color::White, bg);
     }
 
-    terminal.print(bx + 2, by + h - 1, " ENTER: next  ESC: close ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ENTER: next  ESC: close"));
+    terminal.print(bx + 2, by + h - 1, &hint, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_chest_box(terminal: &mut Terminal, layout: &GameLayout, chest: &Entity, cursor: usize, subclass: Option<Subclass>) {
@@ -279,12 +320,13 @@ pub(crate) fn draw_chest_box(terminal: &mut Terminal, layout: &GameLayout, chest
 
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkYellow, bg);
-    terminal.print(bx + 2, by, " Chest ", Color::DarkYellow, bg);
+    let chest_title = format!(" {} ", t("Chest"));
+    terminal.print(bx + 2, by, &chest_title, Color::DarkYellow, bg);
 
     if let EntityKind::Chest(ref data) = chest.kind {
         let mut y = by + 2;
         if data.items.is_empty() {
-            terminal.print(bx + 3, y, "(empty)", Color::DarkGray, bg);
+            terminal.print(bx + 3, y, &t("(empty)"), Color::DarkGray, bg);
         } else {
             let selected = cursor.min(data.items.len().saturating_sub(1));
             draw_scrolled_rows(terminal, bx, by, h, &mut y, data.items.len(), selected, bg, |terminal, row_y, i, is_selected| {
@@ -294,7 +336,8 @@ pub(crate) fn draw_chest_box(terminal: &mut Terminal, layout: &GameLayout, chest
         }
     }
 
-    terminal.print(bx + 2, by + h - 1, " ENTER: take  D: store  ESC: close ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ENTER: take  D: store  ESC: close"));
+    terminal.print(bx + 2, by + h - 1, &hint, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_chest_store_box(terminal: &mut Terminal, layout: &GameLayout, inventory: &Inventory, cursor: usize, subclass: Option<Subclass>) {
@@ -306,10 +349,11 @@ pub(crate) fn draw_chest_store_box(terminal: &mut Terminal, layout: &GameLayout,
 
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::Cyan, bg);
-    terminal.print(bx + 2, by, " Store Items ", Color::Cyan, bg);
+    let store_title = format!(" {} ", t("Store Items"));
+    terminal.print(bx + 2, by, &store_title, Color::Cyan, bg);
 
     if inventory.backpack.is_empty() {
-        terminal.print(bx + 3, by + 2, "(backpack empty)", Color::DarkGray, bg);
+        terminal.print(bx + 3, by + 2, &t("(backpack empty)"), Color::DarkGray, bg);
     } else {
         let mut y = by + 2;
         let selected = cursor.min(inventory.backpack.len().saturating_sub(1));
@@ -319,7 +363,8 @@ pub(crate) fn draw_chest_store_box(terminal: &mut Terminal, layout: &GameLayout,
         });
     }
 
-    terminal.print(bx + 2, by + h - 1, " ENTER: store  D: loot  ESC: close ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ENTER: store  D: loot  ESC: close"));
+    terminal.print(bx + 2, by + h - 1, &hint, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_item_line(
@@ -331,15 +376,15 @@ pub(crate) fn draw_item_line(
         let star = if ws.is_specialty(subclass) { "*" } else { "" };
         let fg = if selected { Color::Yellow } else if ws.is_broken() { Color::DarkRed } else { ws.status.color() };
         let dur_info = if ws.is_broken() {
-            " [BROKEN]".to_string()
+            format!(" [{}]", t("BROKEN"))
         } else {
             format!(" ({}/{})", ws.current_durability, ws.max_durability())
         };
-        let label = format!("{}{} {}{} D:{}{}", prefix, item.glyph, star, item.name, ws.damage(), dur_info);
+        let label = format!("{}{} {}{} D:{}{}", prefix, item.glyph, star, i18n::t_compound(&item.name), ws.damage(), dur_info);
         terminal.print(x, y, &label, fg, bg);
     } else {
         let fg = if selected { Color::Yellow } else { Color::White };
-        terminal.print(x, y, &format!("{}{} {}", prefix, item.glyph, item.name), fg, bg);
+        terminal.print(x, y, &format!("{}{} {}", prefix, item.glyph, i18n::t_compound(&item.name)), fg, bg);
     }
 }
 
@@ -374,7 +419,7 @@ where
         naive_scroll
     };
     if scroll > 0 {
-        terminal.print(bx + 2, *y, &format!("  (... {} above)", scroll), Color::DarkGray, bg);
+        terminal.print(bx + 2, *y, &format!("  {}", tf("(... {n} above)", &[("n", &scroll.to_string())])), Color::DarkGray, bg);
         *y += 1;
     }
 
@@ -386,7 +431,7 @@ where
         let remaining_below = total.saturating_sub(i + 1);
         let is_last_row = *y + 1 >= by + h - 2;
         if is_last_row && remaining_below > 0 {
-            terminal.print(bx + 2, *y, &format!("  (... {} below)", remaining_below), Color::DarkGray, bg);
+            terminal.print(bx + 2, *y, &format!("  {}", tf("(... {n} below)", &[("n", &remaining_below.to_string())])), Color::DarkGray, bg);
             *y += 1;
             break;
         }
@@ -405,43 +450,47 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
 
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkCyan, bg);
-    terminal.print(bx + 2, by, " Inventory ", Color::Cyan, bg);
+    let inv_title = format!(" {} ", t("Inventory"));
+    terminal.print(bx + 2, by, &inv_title, Color::Cyan, bg);
 
     let mut y = by + 2;
 
-    terminal.print(bx + 2, y, "Equipped:", Color::DarkCyan, bg);
+    terminal.print(bx + 2, y, &t("Equipped:"), Color::DarkCyan, bg);
     y += 1;
+    let main_label = t("Main");
     if let Some(ref item) = inventory.main_hand {
         let star = item.weapon.as_ref().map_or(false, |w| w.is_specialty(subclass));
-        let disp = if star { format!("*{}", item.name) } else { item.name.clone() };
+        let item_name_t = i18n::t_compound(&item.name);
+        let disp = if star { format!("*{}", item_name_t) } else { item_name_t };
         if let Some(ref w) = item.weapon {
             if w.is_broken() {
-                terminal.print(bx + 3, y, &format!("Main: {} {} [BROKEN]", item.glyph, disp), Color::DarkRed, bg);
+                terminal.print(bx + 3, y, &tf("{main}: {glyph} {name} [{broken}]", &[("main", &main_label), ("glyph", &item.glyph.to_string()), ("name", &disp), ("broken", &t("BROKEN"))]), Color::DarkRed, bg);
             } else {
-                terminal.print(bx + 3, y, &format!("Main: {} {} ({}/{})", item.glyph, disp, w.current_durability, w.max_durability()), Color::Green, bg);
+                terminal.print(bx + 3, y, &format!("{}: {} {} ({}/{})", main_label, item.glyph, disp, w.current_durability, w.max_durability()), Color::Green, bg);
             }
         } else {
-            terminal.print(bx + 3, y, &format!("Main: {} {}", item.glyph, disp), Color::Green, bg);
+            terminal.print(bx + 3, y, &format!("{}: {} {}", main_label, item.glyph, disp), Color::Green, bg);
         }
     } else {
-        terminal.print(bx + 3, y, "Main: (empty)", Color::DarkGray, bg);
+        terminal.print(bx + 3, y, &tf("{main}: (empty)", &[("main", &main_label)]), Color::DarkGray, bg);
     }
     y += 1;
 
-    let slot_names = ["Head", "Body", "Legs", "Feet"];
+    let slot_names = [t("Head"), t("Body"), t("Legs"), t("Feet")];
     for (si, sn) in slot_names.iter().enumerate() {
         if let Some(ref item) = inventory.armor[si] {
+            let item_name_t = i18n::t_compound(&item.name);
             if let Some(ref a) = item.armor {
                 if a.is_broken() {
-                    terminal.print(bx + 3, y, &format!("{}: {} {} [BROKEN]", sn, item.glyph, item.name), Color::DarkRed, bg);
+                    terminal.print(bx + 3, y, &tf("{slot}: {glyph} {name} [{broken}]", &[("slot", sn), ("glyph", &item.glyph.to_string()), ("name", &item_name_t), ("broken", &t("BROKEN"))]), Color::DarkRed, bg);
                 } else {
-                    terminal.print(bx + 3, y, &format!("{}: {} {} ({}/{})", sn, item.glyph, item.name, a.current_durability, a.max_durability()), Color::Cyan, bg);
+                    terminal.print(bx + 3, y, &format!("{}: {} {} ({}/{})", sn, item.glyph, item_name_t, a.current_durability, a.max_durability()), Color::Cyan, bg);
                 }
             } else {
-                terminal.print(bx + 3, y, &format!("{}: {} {}", sn, item.glyph, item.name), Color::Cyan, bg);
+                terminal.print(bx + 3, y, &format!("{}: {} {}", sn, item.glyph, item_name_t), Color::Cyan, bg);
             }
         } else {
-            terminal.print(bx + 3, y, &format!("{}: (empty)", sn), Color::DarkGray, bg);
+            terminal.print(bx + 3, y, &tf("{slot}: (empty)", &[("slot", sn)]), Color::DarkGray, bg);
         }
         y += 1;
     }
@@ -449,11 +498,11 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
 
     terminal.draw_hsep(bx + 1, y, w - 2, Color::DarkCyan, bg);
     y += 1;
-    terminal.print(bx + 2, y, &format!("Backpack ({}/{}):", inventory.backpack.len(), inventory.backpack_cap), Color::DarkCyan, bg);
+    terminal.print(bx + 2, y, &tf("Backpack ({cur}/{cap}):", &[("cur", &inventory.backpack.len().to_string()), ("cap", &inventory.backpack_cap.to_string())]), Color::DarkCyan, bg);
     y += 1;
 
     if inventory.backpack.is_empty() {
-        terminal.print(bx + 3, y, "(empty)", Color::DarkGray, bg);
+        terminal.print(bx + 3, y, &t("(empty)"), Color::DarkGray, bg);
     } else {
         let visible = ((by + h - 2) as usize).saturating_sub(y as usize);
         let total = inventory.backpack.len();
@@ -464,7 +513,7 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
             naive_scroll
         };
         if scroll > 0 {
-            terminal.print(bx + 2, y, &format!("  (... {} above)", scroll), Color::DarkGray, bg);
+            terminal.print(bx + 2, y, &format!("  {}", tf("(... {n} above)", &[("n", &scroll.to_string())])), Color::DarkGray, bg);
             y += 1;
         }
         for (i, item) in inventory.backpack.iter().enumerate().skip(scroll) {
@@ -472,37 +521,39 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
             let remaining_below = total.saturating_sub(i + 1);
             let is_last_row = y + 1 >= by + h - 2;
             if is_last_row && remaining_below > 0 {
-                terminal.print(bx + 2, y, &format!("  (... {} below)", remaining_below), Color::DarkGray, bg);
+                terminal.print(bx + 2, y, &format!("  {}", tf("(... {n} below)", &[("n", &remaining_below.to_string())])), Color::DarkGray, bg);
                 break;
             }
             let prefix = if i == cursor { "> " } else { "  " };
+            let item_name_t = i18n::t_compound(&item.name);
             if let Some(ref ws) = item.weapon {
                 let star = if ws.is_specialty(subclass) { "*" } else { "" };
                 let fg = if i == cursor { Color::Yellow } else if ws.is_broken() { Color::DarkRed } else { ws.status.color() };
                 let dur_info = if ws.is_broken() {
-                    " [BROKEN]".to_string()
+                    format!(" [{}]", t("BROKEN"))
                 } else {
                     format!(" ({}/{})", ws.current_durability, ws.max_durability())
                 };
-                let label = format!("{}{} {}{} D:{}{}", prefix, item.glyph, star, item.name, ws.damage(), dur_info);
+                let label = format!("{}{} {}{} D:{}{}", prefix, item.glyph, star, item_name_t, ws.damage(), dur_info);
                 terminal.print(bx + 2, y, &label, fg, bg);
             } else if let Some(ref a) = item.armor {
                 let fg = if i == cursor { Color::Yellow } else if a.is_broken() { Color::DarkRed } else { Color::Cyan };
-                let dur_info = if a.is_broken() { " [BROKEN]".to_string() } else { format!(" ({}/{})", a.current_durability, a.max_durability()) };
-                terminal.print(bx + 2, y, &format!("{}{} {}{}", prefix, item.glyph, item.name, dur_info), fg, bg);
+                let dur_info = if a.is_broken() { format!(" [{}]", t("BROKEN")) } else { format!(" ({}/{})", a.current_durability, a.max_durability()) };
+                terminal.print(bx + 2, y, &format!("{}{} {}{}", prefix, item.glyph, item_name_t, dur_info), fg, bg);
             } else if let Some(ref c) = item.consumable {
                 let fg = if i == cursor { Color::Yellow } else { c.display_color(disguise) };
-                terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item.name), fg, bg);
+                terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item_name_t), fg, bg);
             } else {
                 let fg = if i == cursor { Color::Yellow } else { Color::White };
-                terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item.name), fg, bg);
+                terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item_name_t), fg, bg);
             }
             y += 1;
         }
     }
 
     let hint_y = by + h - 1;
-    terminal.print(bx + 2, hint_y, " ENTER:equip U:unequip A:armor X:drop ESC ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ENTER:equip U:unequip A:armor X:drop ESC"));
+    terminal.print(bx + 2, hint_y, &hint, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_death_overlay(terminal: &mut Terminal, layout: &GameLayout, character: &Character, floor: u32, turn: u32) {
@@ -515,13 +566,13 @@ pub(crate) fn draw_death_overlay(terminal: &mut Terminal, layout: &GameLayout, c
     terminal.fill(box_x, box_y, box_w, box_h, ' ', Color::White, bg);
     terminal.draw_box(box_x, box_y, box_w, box_h, Color::DarkRed, bg);
 
-    terminal.print(box_x + 2, box_y + 1, "YOU HAVE PERISHED", Color::Red, bg);
+    terminal.print(box_x + 2, box_y + 1, &t("YOU HAVE PERISHED"), Color::Red, bg);
     terminal.print(box_x + 2, box_y + 3, &character.name, Color::Yellow, bg);
     let zone = DungeonZone::from_floor(floor);
-    terminal.print(box_x + 2, box_y + 4, &format!("Floor {} - {}", floor, zone.name()), Color::DarkYellow, bg);
-    terminal.print(box_x + 2, box_y + 5, &format!("Survived {} turns", turn), Color::Gray, bg);
-    terminal.print(box_x + 2, box_y + 7, "All saves erased.", Color::DarkRed, bg);
-    terminal.print(box_x + 2, box_y + 8, "Press ESC to return to menu.", Color::DarkGray, bg);
+    terminal.print(box_x + 2, box_y + 4, &tf("Floor {floor} - {zone}", &[("floor", &floor.to_string()), ("zone", &t(zone.name()))]), Color::DarkYellow, bg);
+    terminal.print(box_x + 2, box_y + 5, &tf("Survived {turns} turns", &[("turns", &turn.to_string())]), Color::Gray, bg);
+    terminal.print(box_x + 2, box_y + 7, &t("All saves erased."), Color::DarkRed, bg);
+    terminal.print(box_x + 2, box_y + 8, &t("Press ESC to return to menu."), Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_confirm_quit_overlay(terminal: &mut Terminal, layout: &GameLayout, cursor: usize) {
@@ -533,10 +584,10 @@ pub(crate) fn draw_confirm_quit_overlay(terminal: &mut Terminal, layout: &GameLa
 
     terminal.fill(box_x, box_y, box_w, box_h, ' ', Color::White, bg);
     terminal.draw_box(box_x, box_y, box_w, box_h, Color::DarkYellow, bg);
-    terminal.print(box_x + 2, box_y + 1, "Return to menu?", Color::Yellow, bg);
+    terminal.print(box_x + 2, box_y + 1, &t("Return to menu?"), Color::Yellow, bg);
     terminal.draw_hsep(box_x + 1, box_y + 2, box_w - 2, Color::DarkYellow, bg);
 
-    let options = ["Save & Quit", "Quit without saving", "Cancel"];
+    let options = [t("Save & Quit"), t("Quit without saving"), t("Cancel")];
     for (i, label) in options.iter().enumerate() {
         let y = box_y + 4 + i as u32;
         let sel = cursor == i;
@@ -549,7 +600,7 @@ pub(crate) fn draw_confirm_quit_overlay(terminal: &mut Terminal, layout: &GameLa
         terminal.print(box_x + 4, y, label, fg, opt_bg);
     }
 
-    terminal.print(box_x + 2, box_y + box_h - 2, "W/S: select  Enter: confirm", Color::DarkGray, bg);
+    terminal.print(box_x + 2, box_y + box_h - 2, &t("W/S: select  Enter: confirm"), Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_save_select_overlay(terminal: &mut Terminal, layout: &GameLayout, cursor: usize) {
@@ -562,7 +613,7 @@ pub(crate) fn draw_save_select_overlay(terminal: &mut Terminal, layout: &GameLay
 
     terminal.fill(box_x, box_y, box_w, total_h, ' ', Color::White, bg);
     terminal.draw_box(box_x, box_y, box_w, total_h, Color::DarkCyan, bg);
-    terminal.print(box_x + 2, box_y + 1, "Save Game", Color::White, bg);
+    terminal.print(box_x + 2, box_y + 1, &t("Save Game"), Color::White, bg);
 
     let slots = save::list_slots();
     for (i, slot) in slots.iter().enumerate() {
@@ -575,17 +626,17 @@ pub(crate) fn draw_save_select_overlay(terminal: &mut Terminal, layout: &GameLay
 
         match slot {
             Some(info) => {
-                terminal.print(box_x + 2, y, &format!("Slot {} - {}", i + 1, info.name), fg, slot_bg);
-                terminal.print(box_x + 2, y + 1, &format!("Floor {} | {} | Turn {}", info.floor, info.zone, info.turn), Color::DarkYellow, slot_bg);
+                terminal.print(box_x + 2, y, &tf("Slot {n} - {name}", &[("n", &(i + 1).to_string()), ("name", &info.name)]), fg, slot_bg);
+                terminal.print(box_x + 2, y + 1, &tf("Floor {floor} | {zone} | Turn {turn}", &[("floor", &info.floor.to_string()), ("zone", &t(&info.zone)), ("turn", &info.turn.to_string())]), Color::DarkYellow, slot_bg);
             }
             None => {
-                terminal.print(box_x + 2, y, &format!("Slot {} - Empty", i + 1), Color::DarkGray, slot_bg);
+                terminal.print(box_x + 2, y, &tf("Slot {n} - Empty", &[("n", &(i + 1).to_string())]), Color::DarkGray, slot_bg);
             }
         }
     }
 
     let hint_y = box_y + total_h - 1;
-    terminal.print(box_x + 2, hint_y, "W/S: select  Enter: save  Esc: cancel", Color::DarkGray, bg);
+    terminal.print(box_x + 2, hint_y, &t("W/S: select  Enter: save  Esc: cancel"), Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_npc_shop_box(
@@ -602,9 +653,9 @@ pub(crate) fn draw_npc_shop_box(
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkYellow, bg);
 
-    let name = npc_entity.name();
+    let name = t(npc_entity.name());
     terminal.print(bx + 2, by, &format!(" {} ", name), Color::DarkYellow, bg);
-    terminal.print(bx + w - 12, by, &format!(" Gold:{}  ", gold), Color::DarkYellow, bg);
+    terminal.print(bx + w - 12, by, &format!(" {}  ", tf("Gold:{gold}", &[("gold", &gold.to_string())])), Color::DarkYellow, bg);
 
     let EntityKind::Npc(ref npc_data) = npc_entity.kind else { return; };
     let Some(prof) = npc_data.profession else { return; };
@@ -612,19 +663,19 @@ pub(crate) fn draw_npc_shop_box(
     let mut y = by + 2;
 
     let tab0_label = match prof {
-        npc::NpcProfession::Blacksmith | npc::NpcProfession::Seamstress => "Services",
-        npc::NpcProfession::Merchant => "Buy",
-        npc::NpcProfession::Hunter => "Bounties",
+        npc::NpcProfession::Blacksmith | npc::NpcProfession::Seamstress => t("Services"),
+        npc::NpcProfession::Merchant => t("Buy"),
+        npc::NpcProfession::Hunter => t("Bounties"),
     };
     let tab1_label = match prof {
-        npc::NpcProfession::Merchant => "Sell",
-        _ => "Inventory",
+        npc::NpcProfession::Merchant => t("Sell"),
+        _ => t("Inventory"),
     };
     let t0_color = if tab == 0 { Color::Yellow } else { Color::DarkGray };
     let t1_color = if tab == 1 { Color::Yellow } else { Color::DarkGray };
     terminal.print(bx + 2, y, &format!("[TAB] {} | {}", tab0_label, tab1_label), Color::Gray, bg);
-    terminal.print(bx + 8, y, tab0_label, t0_color, bg);
-    terminal.print(bx + 11 + tab0_label.len() as u32, y, tab1_label, t1_color, bg);
+    terminal.print(bx + 8, y, &tab0_label, t0_color, bg);
+    terminal.print(bx + 11 + tab0_label.len() as u32, y, &tab1_label, t1_color, bg);
     y += 1;
     terminal.draw_hsep(bx + 1, y, w - 2, Color::DarkCyan, bg);
     y += 1;
@@ -651,7 +702,7 @@ pub(crate) fn draw_npc_shop_box(
                         terminal.print(
                             bx + 2,
                             row_y,
-                            &format!("{}Repair all gear ({}g)", if is_selected { "> " } else { "  " }, total_repair),
+                            &format!("{}{}", if is_selected { "> " } else { "  " }, tf("Repair all gear ({cost}g)", &[("cost", &total_repair.to_string())])),
                             fg,
                             bg,
                         );
@@ -661,7 +712,7 @@ pub(crate) fn draw_npc_shop_box(
                         terminal.print(
                             bx + 2,
                             row_y,
-                            &format!("{}Upgrade: {} ({}g)", if is_selected { "> " } else { "  " }, inventory.backpack[inv_idx].name, cost),
+                            &format!("{}{}", if is_selected { "> " } else { "  " }, tf("Upgrade: {name} ({cost}g)", &[("name", &i18n::t_compound(&inventory.backpack[inv_idx].name)), ("cost", &cost.to_string())])),
                             fg,
                             bg,
                         );
@@ -693,7 +744,7 @@ pub(crate) fn draw_npc_shop_box(
                             terminal.print(
                                 bx + 2,
                                 row_y,
-                                &format!("{}Repair all gear ({}g)", if is_selected { "> " } else { "  " }, total_repair),
+                                &format!("{}{}", if is_selected { "> " } else { "  " }, tf("Repair all gear ({cost}g)", &[("cost", &total_repair.to_string())])),
                                 fg,
                                 bg,
                             );
@@ -702,7 +753,7 @@ pub(crate) fn draw_npc_shop_box(
                             terminal.print(
                                 bx + 2,
                                 row_y,
-                                &format!("{}Backpack +5 slots ({}g)", if is_selected { "> " } else { "  " }, npc::BACKPACK_UPGRADE_COST),
+                                &format!("{}{}", if is_selected { "> " } else { "  " }, tf("Backpack +5 slots ({cost}g)", &[("cost", &npc::BACKPACK_UPGRADE_COST.to_string())])),
                                 fg,
                                 bg,
                             );
@@ -712,7 +763,7 @@ pub(crate) fn draw_npc_shop_box(
                             terminal.print(
                                 bx + 2,
                                 row_y,
-                                &format!("{}Upgrade: {} ({}g)", if is_selected { "> " } else { "  " }, inventory.backpack[inv_idx].name, cost),
+                                &format!("{}{}", if is_selected { "> " } else { "  " }, tf("Upgrade: {name} ({cost}g)", &[("name", &i18n::t_compound(&inventory.backpack[inv_idx].name)), ("cost", &cost.to_string())])),
                                 fg,
                                 bg,
                             );
@@ -726,23 +777,24 @@ pub(crate) fn draw_npc_shop_box(
         npc::NpcProfession::Merchant => {
             if tab == 0 {
                 let fg = if cursor == 0 { Color::Yellow } else { Color::White };
-                terminal.print(bx + 2, y, &format!("{}Buy random weapon", if cursor == 0 { "> " } else { "  " }), fg, bg);
+                terminal.print(bx + 2, y, &format!("{}{}", if cursor == 0 { "> " } else { "  " }, t("Buy random weapon")), fg, bg);
                 y += 1;
                 let fg = if cursor == 1 { Color::Yellow } else { Color::White };
-                terminal.print(bx + 2, y, &format!("{}Buy random armor", if cursor == 1 { "> " } else { "  " }), fg, bg);
+                terminal.print(bx + 2, y, &format!("{}{}", if cursor == 1 { "> " } else { "  " }, t("Buy random armor")), fg, bg);
             } else {
                 draw_backpack_list(terminal, bx, by, w, h, &mut y, inventory, cursor, subclass, bg);
             }
         }
         npc::NpcProfession::Hunter => {
-            terminal.print(bx + 2, y, "Accept a bounty quest:", Color::White, bg);
+            terminal.print(bx + 2, y, &t("Accept a bounty quest:"), Color::White, bg);
             y += 1;
             let fg = if cursor == 0 { Color::Yellow } else { Color::White };
-            terminal.print(bx + 2, y, &format!("{}Request bounty", if cursor == 0 { "> " } else { "  " }), fg, bg);
+            terminal.print(bx + 2, y, &format!("{}{}", if cursor == 0 { "> " } else { "  " }, t("Request bounty")), fg, bg);
         }
     }
 
-    terminal.print(bx + 2, by + h - 1, " ENTER: select  TAB: switch  ESC: close ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ENTER: select  TAB: switch  ESC: close"));
+    terminal.print(bx + 2, by + h - 1, &hint, Color::DarkGray, bg);
 }
 
 pub(crate) fn draw_backpack_list(
@@ -750,7 +802,7 @@ pub(crate) fn draw_backpack_list(
     y: &mut u32, inventory: &Inventory, cursor: usize, subclass: Option<Subclass>, bg: Color,
 ) {
     if inventory.backpack.is_empty() {
-        terminal.print(bx + 3, *y, "(empty)", Color::DarkGray, bg);
+        terminal.print(bx + 3, *y, &t("(empty)"), Color::DarkGray, bg);
     } else {
         let visible = ((by + h - 2) as usize).saturating_sub(*y as usize);
         let total = inventory.backpack.len();
@@ -761,7 +813,7 @@ pub(crate) fn draw_backpack_list(
             naive_scroll
         };
         if scroll > 0 {
-            terminal.print(bx + 2, *y, &format!("  (... {} above)", scroll), Color::DarkGray, bg);
+            terminal.print(bx + 2, *y, &format!("  {}", tf("(... {n} above)", &[("n", &scroll.to_string())])), Color::DarkGray, bg);
             *y += 1;
         }
         for (i, item) in inventory.backpack.iter().enumerate().skip(scroll) {
@@ -769,7 +821,7 @@ pub(crate) fn draw_backpack_list(
             let remaining_below = total.saturating_sub(i + 1);
             let is_last_row = *y + 1 >= by + h - 2;
             if is_last_row && remaining_below > 0 {
-                terminal.print(bx + 2, *y, &format!("  (... {} below)", remaining_below), Color::DarkGray, bg);
+                terminal.print(bx + 2, *y, &format!("  {}", tf("(... {n} below)", &[("n", &remaining_below.to_string())])), Color::DarkGray, bg);
                 *y += 1;
                 break;
             }
@@ -778,13 +830,14 @@ pub(crate) fn draw_backpack_list(
                 .or_else(|| item.armor.as_ref().map(|a| a.price()))
                 .unwrap_or(5);
             let sell = (price / 3).max(1);
+            let item_name_t = i18n::t_compound(&item.name);
             if let Some(ref ws) = item.weapon {
                 let star = if ws.is_specialty(subclass) { "*" } else { "" };
                 let fg = if i == cursor { Color::Yellow } else { ws.status.color() };
-                terminal.print(bx + 2, *y, &format!("{}{}{} ({}g)", prefix, star, item.name, sell), fg, bg);
+                terminal.print(bx + 2, *y, &format!("{}{}{} ({}g)", prefix, star, item_name_t, sell), fg, bg);
             } else {
                 let fg = if i == cursor { Color::Yellow } else { Color::White };
-                terminal.print(bx + 2, *y, &format!("{}{} ({}g)", prefix, item.name, sell), fg, bg);
+                terminal.print(bx + 2, *y, &format!("{}{} ({}g)", prefix, item_name_t, sell), fg, bg);
             }
             *y += 1;
         }
@@ -805,43 +858,48 @@ pub(crate) fn draw_character_sheet(
 
     terminal.fill(bx, by, box_w, box_h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, box_w, box_h, Color::DarkCyan, bg);
-    terminal.print(bx + 2, by, " Character Sheet ", Color::Cyan, bg);
+    let sheet_title = format!(" {} ", t("Character Sheet"));
+    terminal.print(bx + 2, by, &sheet_title, Color::Cyan, bg);
 
     let x = bx + 3;
     let mut y = by + 2;
 
+    let none_label = t("None");
+
     // Name & Age
-    terminal.print(x, y, "Name:", Color::DarkCyan, bg);
+    terminal.print(x, y, &t("Name:"), Color::DarkCyan, bg);
     terminal.print(x + 9, y, &character.name, Color::White, bg);
     y += 1;
-    terminal.print(x, y, "Age:", Color::DarkCyan, bg);
+    terminal.print(x, y, &t("Age:"), Color::DarkCyan, bg);
     terminal.print(x + 9, y, &format!("{}", character.age), Color::White, bg);
     y += 1;
 
     // Class & Subclass
-    terminal.print(x, y, "Class:", Color::DarkCyan, bg);
-    terminal.print(x + 9, y, character.class.name(), Color::White, bg);
+    terminal.print(x, y, &t("Class:"), Color::DarkCyan, bg);
+    terminal.print(x + 9, y, &t(character.class.name()), Color::White, bg);
     y += 1;
-    terminal.print(x, y, "Spec:", Color::DarkCyan, bg);
+    terminal.print(x, y, &t("Spec:"), Color::DarkCyan, bg);
     if let Some(sub) = character.subclass {
-        terminal.print(x + 9, y, sub.name(), Color::White, bg);
+        terminal.print(x + 9, y, &t(sub.name()), Color::White, bg);
     } else {
-        terminal.print(x + 9, y, "None", Color::DarkGray, bg);
+        terminal.print(x + 9, y, &none_label, Color::DarkGray, bg);
     }
     y += 2;
 
     // Stats
-    terminal.print(x, y, "Stats", Color::Cyan, bg);
+    terminal.print(x, y, &t("Stats"), Color::Cyan, bg);
     // Game state on the right side
     let rx = x + 28;
-    terminal.print(rx, y, "Status", Color::Cyan, bg);
+    terminal.print(rx, y, &t("Status"), Color::Cyan, bg);
     y += 1;
     terminal.draw_hsep(x, y, box_w - 6, Color::DarkCyan, bg);
     y += 1;
 
     for i in 0..6 {
-        terminal.print(x + 1, y, STAT_SHORT[i], Color::DarkYellow, bg);
-        terminal.print(x + 6, y, STAT_NAMES[i], Color::DarkGray, bg);
+        let short = t(STAT_SHORT[i]);
+        let long = t(STAT_NAMES[i]);
+        terminal.print(x + 1, y, &short, Color::DarkYellow, bg);
+        terminal.print(x + 6, y, &long, Color::DarkGray, bg);
         let val_str = format!("{:2}", character.stats.get(i));
         terminal.print(x + 22, y, &val_str, Color::White, bg);
         // Right column: game state info
@@ -850,23 +908,25 @@ pub(crate) fn draw_character_sheet(
                 let hp_color = if gs.hp <= gs.max_hp / 4 { Color::Red }
                     else if gs.hp <= gs.max_hp / 2 { Color::DarkYellow }
                     else { Color::Green };
-                terminal.print(rx, y, &format!("HP:    {}/{}", gs.hp, gs.max_hp), hp_color, bg);
+                terminal.print(rx, y, &tf("{hp}:    {cur}/{max}", &[("hp", &t("HP")), ("cur", &gs.hp.to_string()), ("max", &gs.max_hp.to_string())]), hp_color, bg);
             }
             1 => {
-                terminal.print(rx, y, &format!("Lvl:   {}", gs.level), Color::White, bg);
+                terminal.print(rx, y, &tf("{lvl}:   {n}", &[("lvl", &t("Lvl")), ("n", &gs.level.to_string())]), Color::White, bg);
             }
             2 => {
-                terminal.print(rx, y, &format!("XP:    {}/{}", gs.xp, gs.xp_next), Color::Cyan, bg);
+                terminal.print(rx, y, &tf("{xp}:    {cur}/{next}", &[("xp", &t("XP")), ("cur", &gs.xp.to_string()), ("next", &gs.xp_next.to_string())]), Color::Cyan, bg);
             }
             3 => {
-                terminal.print(rx, y, &format!("Gold:  {}", gs.gold), Color::DarkYellow, bg);
+                terminal.print(rx, y, &tf("{gold}:  {n}", &[("gold", &t("Gold")), ("n", &gs.gold.to_string())]), Color::DarkYellow, bg);
             }
             4 => {
-                terminal.print(rx, y, &format!("Floor: {}", gs.floor), Color::White, bg);
+                terminal.print(rx, y, &tf("{floor}: {n}", &[("floor", &t("Floor")), ("n", &gs.floor.to_string())]), Color::White, bg);
             }
             5 => {
                 let zone = DungeonZone::from_floor(gs.floor);
-                terminal.print(rx, y, &format!("Zone:  {}", zone.name()), Color::DarkGray, bg);
+                let line = tf("{zone_label}:  {name}", &[("zone_label", &t("Zone")), ("name", &t(zone.name()))]);
+                let avail = (bx + box_w).saturating_sub(rx + 2) as usize;
+                terminal.print(rx, y, &i18n::fit(&line, avail), Color::DarkGray, bg);
             }
             _ => {}
         }
@@ -875,54 +935,57 @@ pub(crate) fn draw_character_sheet(
     y += 1;
 
     // Talent
-    terminal.print(x, y, "Talent:", Color::DarkCyan, bg);
+    terminal.print(x, y, &t("Talent:"), Color::DarkCyan, bg);
     if let Some(talent) = character.talent {
-        terminal.print(x + 9, y, talent.name(), Color::White, bg);
+        terminal.print(x + 9, y, &t(talent.name()), Color::White, bg);
     } else {
-        terminal.print(x + 9, y, "None", Color::DarkGray, bg);
+        terminal.print(x + 9, y, &none_label, Color::DarkGray, bg);
     }
     y += 2;
 
     // Equipment
-    terminal.print(x, y, "Equipment", Color::Cyan, bg);
+    terminal.print(x, y, &t("Equipment"), Color::Cyan, bg);
     y += 1;
     terminal.draw_hsep(x, y, box_w - 6, Color::DarkCyan, bg);
     y += 1;
 
     // Main hand
+    let main_label = t("Main");
     if let Some(ref item) = gs.inventory.main_hand {
         let star = item.weapon.as_ref().map_or(false, |w| w.is_specialty(character.subclass));
-        let disp = if star { format!("*{}", item.name) } else { item.name.clone() };
+        let item_name_t = i18n::t_compound(&item.name);
+        let disp = if star { format!("*{}", item_name_t) } else { item_name_t };
         if let Some(ref w) = item.weapon {
             if w.is_broken() {
-                terminal.print(x + 1, y, &format!("Main: {} {} [BROKEN]", item.glyph, disp), Color::DarkRed, bg);
+                terminal.print(x + 1, y, &tf("{main}: {glyph} {name} [{broken}]", &[("main", &main_label), ("glyph", &item.glyph.to_string()), ("name", &disp), ("broken", &t("BROKEN"))]), Color::DarkRed, bg);
             } else {
-                terminal.print(x + 1, y, &format!("Main: {} {} ({}/{})", item.glyph, disp, w.current_durability, w.max_durability()), Color::Green, bg);
+                terminal.print(x + 1, y, &format!("{}: {} {} ({}/{})", main_label, item.glyph, disp, w.current_durability, w.max_durability()), Color::Green, bg);
             }
         } else {
-            terminal.print(x + 1, y, &format!("Main: {} {}", item.glyph, disp), Color::Green, bg);
+            terminal.print(x + 1, y, &format!("{}: {} {}", main_label, item.glyph, disp), Color::Green, bg);
         }
     } else {
-        terminal.print(x + 1, y, "Main: (empty)", Color::DarkGray, bg);
+        terminal.print(x + 1, y, &tf("{main}: (empty)", &[("main", &main_label)]), Color::DarkGray, bg);
     }
     y += 1;
 
     // Armor slots
-    let slot_names = ["Head", "Body", "Legs", "Feet"];
+    let slot_names = [t("Head"), t("Body"), t("Legs"), t("Feet")];
     for (si, sn) in slot_names.iter().enumerate() {
         if y >= by + box_h - 2 { break; }
         if let Some(ref item) = gs.inventory.armor[si] {
+            let item_name_t = i18n::t_compound(&item.name);
             if let Some(ref a) = item.armor {
                 if a.is_broken() {
-                    terminal.print(x + 1, y, &format!("{}: {} {} [BROKEN]", sn, item.glyph, item.name), Color::DarkRed, bg);
+                    terminal.print(x + 1, y, &tf("{slot}: {glyph} {name} [{broken}]", &[("slot", sn), ("glyph", &item.glyph.to_string()), ("name", &item_name_t), ("broken", &t("BROKEN"))]), Color::DarkRed, bg);
                 } else {
-                    terminal.print(x + 1, y, &format!("{}: {} {} ({}/{})", sn, item.glyph, item.name, a.current_durability, a.max_durability()), Color::Cyan, bg);
+                    terminal.print(x + 1, y, &format!("{}: {} {} ({}/{})", sn, item.glyph, item_name_t, a.current_durability, a.max_durability()), Color::Cyan, bg);
                 }
             } else {
-                terminal.print(x + 1, y, &format!("{}: {} {}", sn, item.glyph, item.name), Color::Cyan, bg);
+                terminal.print(x + 1, y, &format!("{}: {} {}", sn, item.glyph, item_name_t), Color::Cyan, bg);
             }
         } else {
-            terminal.print(x + 1, y, &format!("{}: (empty)", sn), Color::DarkGray, bg);
+            terminal.print(x + 1, y, &tf("{slot}: (empty)", &[("slot", sn)]), Color::DarkGray, bg);
         }
         y += 1;
     }
@@ -931,9 +994,10 @@ pub(crate) fn draw_character_sheet(
     y += 1;
     if y < by + box_h - 1 {
         let total_def = gs.inventory.total_defense(character.subclass);
-        terminal.print(x + 1, y, &format!("Total Defense: {}", total_def), Color::DarkCyan, bg);
+        terminal.print(x + 1, y, &tf("Total Defense: {def}", &[("def", &total_def.to_string())]), Color::DarkCyan, bg);
     }
 
     // Hint
-    terminal.print(bx + 2, by + box_h - 1, " ESC/Ctrl+I: close ", Color::DarkGray, bg);
+    let hint = format!(" {} ", t("ESC/Ctrl+I: close"));
+    terminal.print(bx + 2, by + box_h - 1, &hint, Color::DarkGray, bg);
 }

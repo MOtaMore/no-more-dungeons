@@ -26,6 +26,7 @@ use crate::game::draw::{
 };
 use crate::game::dungeon::DungeonZone;
 use crate::game::entity::EntityKind;
+use crate::game::i18n::{self, t, tf};
 use crate::game::item::{WeaponKind, WeaponType};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::game::menu::{draw_menu, MenuResult, MenuState};
@@ -90,6 +91,7 @@ pub fn run_native() -> Result<(), Box<dyn std::error::Error>> {
     let mut terminal = Terminal::new(gw, gh);
     let mut renderer = Renderer::new(gw, gh, SCALE);
     let mut config = Config::load();
+    crate::game::i18n::set_language(config.language);
     let mut audio = AudioEngine::new();
     let mut discord = GameDiscord::new();
     discord.set_menu();
@@ -390,14 +392,14 @@ fn handle_special_attack_q(
     audio: &mut Option<AudioEngine>,
 ) {
     let Some(w) = gs.inventory.equipped_weapon() else {
-        gs.messages.push(("No weapon equipped! (I to open inventory)".into(), Color::DarkYellow));
+        gs.messages.push((t("No weapon equipped! (I to open inventory)"), Color::DarkYellow));
         return;
     };
     // Class guard: only the weapon's specialist subclass can trigger its special.
     let specialist = w.weapon_type.specialist();
     if character.subclass != Some(specialist) {
         gs.messages.push((
-            format!("Only a {} can use this weapon's special ability!", specialist.name()),
+            tf("Only a {class} can use this weapon's special ability!", &[("class", &t(specialist.name()))]),
             Color::Red,
         ));
         return;
@@ -408,7 +410,7 @@ fn handle_special_attack_q(
             gs.melee_cursor_x = gs.player_x;
             gs.melee_cursor_y = gs.player_y - 1;
             gs.mode = GameMode::SpecialMeleeGrid;
-            gs.messages.push(("Line strike! WASD to choose direction, ENTER to attack.".into(), Color::Yellow));
+            gs.messages.push((t("Line strike! WASD to choose direction, ENTER to attack."), Color::Yellow));
         }
         // ── Barbarian: instant area sweep ──
         WeaponType::WarHammer | WeaponType::DualAxe | WeaponType::Mace => {
@@ -422,57 +424,57 @@ fn handle_special_attack_q(
             gs.melee_cursor_x = gs.player_x;
             gs.melee_cursor_y = gs.player_y - 1;
             gs.mode = GameMode::SpecialMeleeGrid;
-            gs.messages.push(("Triple strike! Aim with WASD, ENTER to attack.".into(), Color::Yellow));
+            gs.messages.push((t("Triple strike! Aim with WASD, ENTER to attack."), Color::Yellow));
         }
         // ── Hunter bows: toggle dual-shot mode ──
         WeaponType::StealthBow | WeaponType::Bow | WeaponType::HuntingBow => {
             gs.hunter_dual_mode = !gs.hunter_dual_mode;
-            let state = if gs.hunter_dual_mode { "ON (4× durability)" } else { "OFF" };
-            gs.messages.push((format!("Dual shot mode: {}. Press F to fire.", state), Color::DarkYellow));
+            let state = t(if gs.hunter_dual_mode { "ON (4x durability)" } else { "OFF" });
+            gs.messages.push((tf("Dual shot mode: {state}. Press F to fire.", &[("state", &state)]), Color::DarkYellow));
         }
         // ── Crossbow variants: load one arrow ──
         WeaponType::LightCrossbow => {
             if gs.crossbow_arrows_loaded < 3 && gs.crossbow_turns_to_load == 0 {
                 gs.crossbow_turns_to_load = 2;
-                gs.messages.push(("Loading arrow… (2 turns)".into(), Color::DarkYellow));
+                gs.messages.push((t("Loading arrow... (2 turns)"), Color::DarkYellow));
                 gs.turn += 1;
             } else {
-                gs.messages.push((format!("Already loading or at capacity ({}/3).", gs.crossbow_arrows_loaded), Color::Gray));
+                gs.messages.push((tf("Already loading or at capacity ({n}/3).", &[("n", &gs.crossbow_arrows_loaded.to_string())]), Color::Gray));
             }
         }
         WeaponType::Crossbow => {
             if gs.crossbow_arrows_loaded < 3 && gs.crossbow_turns_to_load == 0 {
                 gs.crossbow_turns_to_load = 3;
-                gs.messages.push(("Loading arrow… (3 turns)".into(), Color::DarkYellow));
+                gs.messages.push((t("Loading arrow... (3 turns)"), Color::DarkYellow));
                 gs.turn += 1;
             } else {
-                gs.messages.push((format!("Already loading or at capacity ({}/3).", gs.crossbow_arrows_loaded), Color::Gray));
+                gs.messages.push((tf("Already loading or at capacity ({n}/3).", &[("n", &gs.crossbow_arrows_loaded.to_string())]), Color::Gray));
             }
         }
         WeaponType::MechCrossbow => {
             if gs.crossbow_arrows_loaded < 3 && gs.crossbow_turns_to_load == 0 {
                 gs.crossbow_turns_to_load = 4;
-                gs.messages.push(("Loading arrow… (4 turns)".into(), Color::DarkYellow));
+                gs.messages.push((t("Loading arrow... (4 turns)"), Color::DarkYellow));
                 gs.turn += 1;
             } else {
-                gs.messages.push((format!("Already loading or at capacity ({}/3).", gs.crossbow_arrows_loaded), Color::Gray));
+                gs.messages.push((tf("Already loading or at capacity ({n}/3).", &[("n", &gs.crossbow_arrows_loaded.to_string())]), Color::Gray));
             }
         }
         // ── Wand overcharge ──
         WeaponType::Wand => {
             if gs.wand_charge < 3 {
                 gs.wand_charge += 1;
-                gs.messages.push((format!("Wand charged: {}/3. Fire with F!", gs.wand_charge), Color::Blue));
+                gs.messages.push((tf("Wand charged: {n}/3. Fire with F!", &[("n", &gs.wand_charge.to_string())]), Color::Blue));
                 gs.turn += 1;
             } else {
-                gs.messages.push(("Wand at max charge (3/3)! Fire with F.".into(), Color::Blue));
+                gs.messages.push((t("Wand at max charge (3/3)! Fire with F."), Color::Blue));
             }
         }
         // ── Ranger bows: toggle double-shot mode (fires twice this turn) ──
         WeaponType::RoyalBow | WeaponType::Longbow | WeaponType::HeavyBow => {
             gs.ranger_double_shot = !gs.ranger_double_shot;
-            let state = if gs.ranger_double_shot { "ON (fires twice)" } else { "OFF" };
-            gs.messages.push((format!("Double shot mode: {}. Press F to fire.", state), Color::DarkYellow));
+            let state = t(if gs.ranger_double_shot { "ON (fires twice)" } else { "OFF" });
+            gs.messages.push((tf("Double shot mode: {state}. Press F to fire.", &[("state", &state)]), Color::DarkYellow));
         }
         // ── Warlock: summon a fighting Imp ──
         WeaponType::MagicBook => {
@@ -480,7 +482,7 @@ fn handle_special_attack_q(
         }
         // ── No special attack for Cleric (healing is a passive F-aim-self, not Q) ──
         _ => {
-            gs.messages.push(("This weapon has no Q special ability.".into(), Color::Gray));
+            gs.messages.push((t("This weapon has no Q special ability."), Color::Gray));
         }
     }
 }
@@ -517,12 +519,12 @@ pub(crate) fn handle_game_key(
                         if w.kind != WeaponKind::Melee {
                             gs.targeting.activate(gs.player_x, gs.player_y);
                             gs.mode = GameMode::Targeting;
-                            gs.messages.push(("Targeting mode. WASD to aim, Enter to fire, ESC to cancel.".into(), Color::Cyan));
+                            gs.messages.push((t("Targeting mode. WASD to aim, Enter to fire, ESC to cancel."), Color::Cyan));
                         } else {
-                            gs.messages.push(("Equip a ranged or magic weapon first! (I to open inventory)".into(), Color::DarkYellow));
+                            gs.messages.push((t("Equip a ranged or magic weapon first! (I to open inventory)"), Color::DarkYellow));
                         }
                     } else {
-                        gs.messages.push(("No weapon equipped! Press I to open inventory.".into(), Color::DarkYellow));
+                        gs.messages.push((t("No weapon equipped! Press I to open inventory."), Color::DarkYellow));
                     }
                 }
                 Key::Char('i') if ke.ctrl => {
@@ -546,7 +548,7 @@ pub(crate) fn handle_game_key(
                     gs.melee_cursor_x = gs.melee_cursor_x.clamp(gs.player_x - gs.melee_range, gs.player_x + gs.melee_range);
                     gs.melee_cursor_y = gs.melee_cursor_y.clamp(gs.player_y - gs.melee_range, gs.player_y + gs.melee_range);
                     gs.mode = GameMode::MeleeGrid;
-                    gs.messages.push(("Melee attack! WASD to aim, ENTER to strike.".into(), Color::Yellow));
+                    gs.messages.push((t("Melee attack! WASD to aim, ENTER to strike."), Color::Yellow));
                 }
                 Key::Char('q') => {
                     handle_special_attack_q(gs, character, audio);
@@ -593,7 +595,7 @@ pub(crate) fn handle_game_key(
                     // otherwise firing once and cancelling the owed second
                     // shot would be a free, retaliation-free attack.
                     gs.ranger_second_shot_pending = false;
-                    gs.messages.push(("You hold your second shot.".into(), Color::Gray));
+                    gs.messages.push((t("You hold your second shot."), Color::Gray));
                     gs.turn += 1;
                     enemy_turn(gs, character, audio);
                     if gs.hp <= 0 {
@@ -601,7 +603,7 @@ pub(crate) fn handle_game_key(
                         discord.set_game_over(gs.floor as i32);
                     }
                 } else {
-                    gs.messages.push(("Targeting cancelled.".into(), Color::Gray));
+                    gs.messages.push((t("Targeting cancelled."), Color::Gray));
                 }
             }
             _ => {}
@@ -621,9 +623,9 @@ pub(crate) fn handle_game_key(
                         let name = gs.inventory.backpack[gs.inv_cursor].name.clone();
                         if gs.inventory.equip_main(gs.inv_cursor) {
                             clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                            gs.messages.push((format!("Equipped {}.", name), Color::Green));
+                            gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Green));
                         } else {
-                            gs.messages.push(("Backpack is full!".into(), Color::Red));
+                            gs.messages.push((t("Backpack is full!"), Color::Red));
                         }
                     }
                 }
@@ -639,9 +641,9 @@ pub(crate) fn handle_game_key(
                         if gs.inventory.equip_armor(gs.inv_cursor).is_some() {
                             clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
                             if mismatch {
-                                gs.messages.push((format!("Equipped {} (wrong class, -15% defense).", name), Color::DarkYellow));
+                                gs.messages.push((tf("Equipped {name} (wrong class, -15% defense).", &[("name", &i18n::t_compound(&name))]), Color::DarkYellow));
                             } else {
-                                gs.messages.push((format!("Equipped {}.", name), Color::Cyan));
+                                gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Cyan));
                             }
                         }
                     }
@@ -650,9 +652,9 @@ pub(crate) fn handle_game_key(
             Key::Char('u') => {
                 if gs.inventory.main_hand.is_some() {
                     if gs.inventory.unequip_main() {
-                        gs.messages.push(("Unequipped main hand.".into(), Color::Gray));
+                        gs.messages.push((t("Unequipped main hand."), Color::Gray));
                     } else {
-                        gs.messages.push(("Backpack is full!".into(), Color::Red));
+                        gs.messages.push((t("Backpack is full!"), Color::Red));
                     }
                 }
             }
@@ -666,9 +668,9 @@ pub(crate) fn handle_game_key(
                 if gs.inventory.armor[slot].is_some() {
                     let name = gs.inventory.armor[slot].as_ref().unwrap().name.clone();
                     if gs.inventory.unequip_armor(slot) {
-                        gs.messages.push((format!("Removed {}.", name), Color::Gray));
+                        gs.messages.push((tf("Removed {name}.", &[("name", &i18n::t_compound(&name))]), Color::Gray));
                     } else {
-                        gs.messages.push(("Backpack is full!".into(), Color::Red));
+                        gs.messages.push((t("Backpack is full!"), Color::Red));
                     }
                 }
             }
@@ -681,7 +683,7 @@ pub(crate) fn handle_game_key(
                             crate::game::potion::Consumable::Scroll(kind) => {
                                 if int <= 3 {
                                     gs.messages.push((
-                                        "Not enough intelligence to read scrolls! (Need INT 4+)".into(),
+                                        t("Not enough intelligence to read scrolls! (Need INT 4+)"),
                                         Color::Red,
                                     ));
                                 } else if int >= 5 {
@@ -694,8 +696,8 @@ pub(crate) fn handle_game_key(
                                             gs.pending_scroll_inv_idx = inv_idx;
                                             gs.scroll_item_cursor = if inv_idx == 0 && !gs.inventory.backpack.is_empty() { 1 } else { 0 };
                                             gs.mode = GameMode::ScrollItemPick;
-                                            let verb = if kind == ScrollKind::Identify { "identify" } else { "enchant" };
-                                            gs.messages.push((format!("Choose an item to {}. W/S to pick, ENTER to apply, ESC to cancel.", verb), Color::Cyan));
+                                            let verb = t(if kind == ScrollKind::Identify { "identify" } else { "enchant" });
+                                            gs.messages.push((tf("Choose an item to {verb}. W/S to pick, ENTER to apply, ESC to cancel.", &[("verb", &verb)]), Color::Cyan));
                                         }
                                         ScrollKind::Fireball | ScrollKind::Lightning | ScrollKind::Teleport => {
                                             gs.pending_scroll = Some(kind);
@@ -703,7 +705,7 @@ pub(crate) fn handle_game_key(
                                             gs.targeting.cursor_x = gs.player_x;
                                             gs.targeting.cursor_y = gs.player_y;
                                             gs.mode = GameMode::ScrollAim;
-                                            gs.messages.push(("Aim the scroll. WASD to move cursor, ENTER to cast, ESC to cancel.".into(), Color::Cyan));
+                                            gs.messages.push((t("Aim the scroll. WASD to move cursor, ENTER to cast, ESC to cancel."), Color::Cyan));
                                         }
                                         ScrollKind::MagicMap => {
                                             gs.inventory.backpack.remove(inv_idx);
@@ -749,7 +751,7 @@ pub(crate) fn handle_game_key(
             Key::Char('x') => {
                 if gs.inv_cursor < gs.inventory.backpack.len() {
                     let item = gs.inventory.backpack.remove(gs.inv_cursor);
-                    gs.messages.push((format!("Dropped {}.", item.name), Color::Gray));
+                    gs.messages.push((tf("Dropped {name}.", &[("name", &i18n::t_compound(&item.name))]), Color::Gray));
                     clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
                 }
             }
@@ -794,19 +796,19 @@ pub(crate) fn handle_game_key(
                     if let EntityKind::Chest(ref mut c) = gs.entities[eidx].kind {
                         if gs.chest_cursor < c.items.len() {
                             if gs.inventory.backpack.len() >= gs.inventory.backpack_cap {
-                                gs.messages.push(("Inventory full!".into(), Color::Red));
+                                gs.messages.push((t("Inventory full!"), Color::Red));
                             } else {
                                 let taken = c.items.remove(gs.chest_cursor);
                                 let name = taken.name.clone();
                                 gs.inventory.add(taken);
-                                gs.messages.push((format!("Took {}.", name), Color::Green));
+                                gs.messages.push((tf("Took {name}.", &[("name", &i18n::t_compound(&name))]), Color::Green));
                                 if gs.chest_cursor > 0 {
                                     clamp_cursor(&mut gs.chest_cursor, c.items.len());
                                 }
                                 if c.items.is_empty() {
                                     gs.chest_cursor = 0;
                                     gs.mode = GameMode::ChestStore;
-                                    gs.messages.push(("Chest empty. You can store items now.".into(), Color::Gray));
+                                    gs.messages.push((t("Chest empty. You can store items now."), Color::Gray));
                                 }
                             }
                         }
@@ -840,7 +842,7 @@ pub(crate) fn handle_game_key(
                             c.items.push(item);
                             c.opened = false;
                         }
-                        gs.messages.push((format!("Stored {}.", name), Color::Cyan));
+                        gs.messages.push((tf("Stored {name}.", &[("name", &i18n::t_compound(&name))]), Color::Cyan));
                         clamp_cursor(&mut gs.chest_cursor, gs.inventory.backpack.len());
                     }
                 }
@@ -978,7 +980,7 @@ pub(crate) fn handle_game_key(
                             execute_assassin_triple(gs, character, eidx, audio);
                         } else {
                             gs.animations.push(crate::game::animation::melee_slash(mcx, mcy));
-                            gs.messages.push(("Triple strike hits nothing!".into(), Color::Gray));
+                            gs.messages.push((t("Triple strike hits nothing!"), Color::Gray));
                             gs.turn += 1;
                         }
                     }
@@ -1013,7 +1015,7 @@ pub(crate) fn handle_game_key(
                 let target_vis = gs.scroll_item_cursor;
                 // Don't allow targeting the scroll itself.
                 if target_vis == scroll_inv {
-                    gs.messages.push(("Choose a different item (not the scroll itself).".into(), Color::Gray));
+                    gs.messages.push((t("Choose a different item (not the scroll itself)."), Color::Gray));
                 } else {
                     let kind = gs.pending_scroll.take();
                     if let Some(k) = kind {
@@ -1039,7 +1041,7 @@ pub(crate) fn handle_game_key(
             Key::Escape => {
                 gs.pending_scroll = None;
                 gs.mode = GameMode::Normal;
-                gs.messages.push(("Scroll reading cancelled.".into(), Color::Gray));
+                gs.messages.push((t("Scroll reading cancelled."), Color::Gray));
             }
             _ => {}
         },
@@ -1071,7 +1073,7 @@ pub(crate) fn handle_game_key(
                 gs.targeting.deactivate();
                 gs.pending_scroll = None;
                 gs.mode = GameMode::Normal;
-                gs.messages.push(("Scroll reading cancelled.".into(), Color::Gray));
+                gs.messages.push((t("Scroll reading cancelled."), Color::Gray));
             }
             _ => {}
         },
@@ -1087,10 +1089,10 @@ pub(crate) fn handle_game_key(
                 match save::save_game(gs.save_cursor, &data) {
                     Ok(()) => {
                         gs.active_slot = gs.save_cursor;
-                        gs.messages.push((format!("Saved to slot {}.", gs.save_cursor + 1), Color::Green));
+                        gs.messages.push((tf("Saved to slot {n}.", &[("n", &(gs.save_cursor + 1).to_string())]), Color::Green));
                     }
                     Err(e) => {
-                        gs.messages.push((format!("Save failed: {}", e), Color::Red));
+                        gs.messages.push((tf("Save failed: {err}", &[("err", &e)]), Color::Red));
                     }
                 }
                 gs.mode = GameMode::Normal;
@@ -1307,19 +1309,19 @@ pub(crate) fn render_frame(
     let hud_x = layout.stats_x;
     let mut hud_y = layout.log_y.saturating_sub(5);
     if gs.hunter_dual_mode {
-        terminal.print(hud_x, hud_y, "[DUAL SHOT READY]", Color::DarkYellow, Color::Black);
+        terminal.print(hud_x, hud_y, &t("[DUAL SHOT READY]"), Color::DarkYellow, Color::Black);
         hud_y = hud_y.saturating_sub(1);
     }
     if gs.crossbow_arrows_loaded > 0 {
-        terminal.print(hud_x, hud_y, &format!("[Arrows {}/3]", gs.crossbow_arrows_loaded), Color::DarkYellow, Color::Black);
+        terminal.print(hud_x, hud_y, &tf("[Arrows {n}/3]", &[("n", &gs.crossbow_arrows_loaded.to_string())]), Color::DarkYellow, Color::Black);
         hud_y = hud_y.saturating_sub(1);
     }
     if gs.crossbow_turns_to_load > 0 {
-        terminal.print(hud_x, hud_y, &format!("[Loading {}t]", gs.crossbow_turns_to_load), Color::Gray, Color::Black);
+        terminal.print(hud_x, hud_y, &tf("[Loading {n}t]", &[("n", &gs.crossbow_turns_to_load.to_string())]), Color::Gray, Color::Black);
         hud_y = hud_y.saturating_sub(1);
     }
     if gs.wand_charge > 0 {
-        terminal.print(hud_x, hud_y, &format!("[Wand {}/3]", gs.wand_charge), Color::Blue, Color::Black);
+        terminal.print(hud_x, hud_y, &tf("[Wand {n}/3]", &[("n", &gs.wand_charge.to_string())]), Color::Blue, Color::Black);
     }
 
     match gs.mode {
@@ -1341,28 +1343,28 @@ pub(crate) fn render_frame(
         }
         GameMode::Targeting => {
             let hint_y = layout.log_y.saturating_sub(2);
-            terminal.print(layout.stats_x, hint_y, " TAB: cycle  ENTER: fire ", Color::Cyan, Color::Rgb(20, 20, 40));
+            terminal.print(layout.stats_x, hint_y, &t(" TAB: cycle  ENTER: fire "), Color::Cyan, Color::Rgb(20, 20, 40));
         }
         GameMode::MeleeGrid => {
             let hint_y = layout.log_y.saturating_sub(2);
-            terminal.print(layout.stats_x, hint_y, " WASD: aim  ENTER: strike  ESC: cancel ", Color::Yellow, Color::Rgb(20, 20, 40));
+            terminal.print(layout.stats_x, hint_y, &t(" WASD: aim  ENTER: strike  ESC: cancel "), Color::Yellow, Color::Rgb(20, 20, 40));
         }
         GameMode::SpecialMeleeGrid => {
             let hint_y = layout.log_y.saturating_sub(2);
-            terminal.print(layout.stats_x, hint_y, " Q: WASD dir  ENTER: special  ESC: cancel ", Color::Magenta, Color::Rgb(20, 20, 40));
+            terminal.print(layout.stats_x, hint_y, &t(" Q: WASD dir  ENTER: special  ESC: cancel "), Color::Magenta, Color::Rgb(20, 20, 40));
         }
         GameMode::ScrollItemPick => {
             draw_inventory_screen(terminal, layout, &gs.inventory, gs.scroll_item_cursor, character.subclass, &gs.potion_disguise);
             let hint_y = layout.log_y.saturating_sub(2);
-            let label = match gs.pending_scroll {
+            let label = t(match gs.pending_scroll {
                 Some(ScrollKind::Enchant) => " W/S: choose weapon  ENTER: enchant  ESC: cancel ",
                 _                         => " W/S: choose item    ENTER: identify ESC: cancel ",
-            };
-            terminal.print(layout.stats_x, hint_y, label, Color::Cyan, Color::Rgb(20, 20, 40));
+            });
+            terminal.print(layout.stats_x, hint_y, &label, Color::Cyan, Color::Rgb(20, 20, 40));
         }
         GameMode::ScrollAim => {
             let hint_y = layout.log_y.saturating_sub(2);
-            terminal.print(layout.stats_x, hint_y, " WASD: aim  ENTER: cast  ESC: cancel ", Color::Cyan, Color::Rgb(20, 20, 40));
+            terminal.print(layout.stats_x, hint_y, &t(" WASD: aim  ENTER: cast  ESC: cancel "), Color::Cyan, Color::Rgb(20, 20, 40));
         }
         GameMode::NpcShop => {
             if let Some(n) = gs.shop_entity.and_then(|i| gs.entities.get(i)) {

@@ -4,6 +4,7 @@ use super::definition::{EntityDef, MapDefinition, TileDef};
 use super::tile::{GameMap, Tile, TileKind};
 use crate::engine::Color;
 use crate::game::entity::Entity;
+use crate::game::i18n::t;
 use crate::game::item;
 
 /// Load a map from a JSON definition file and its associated PNG layers.
@@ -166,7 +167,7 @@ fn entity_from_def(ed: &EntityDef, x: i32, y: i32) -> Entity {
     match ed.entity_type.as_str() {
         "enemy" => Entity::enemy(
             x, y,
-            ed.name.as_deref().unwrap_or("Enemy"),
+            &ed.name.clone().unwrap_or_else(|| t("Enemy")),
             glyph, color,
             ed.hp.unwrap_or(30),
             ed.damage.unwrap_or(5),
@@ -174,7 +175,7 @@ fn entity_from_def(ed: &EntityDef, x: i32, y: i32) -> Entity {
         ),
         "npc" => Entity::npc(
             x, y,
-            ed.name.as_deref().unwrap_or("NPC"),
+            &ed.name.clone().unwrap_or_else(|| t("NPC")),
             glyph, color,
             ed.dialogue.clone(),
         ),
@@ -185,7 +186,7 @@ fn entity_from_def(ed: &EntityDef, x: i32, y: i32) -> Entity {
             };
             Entity::chest(x, y, items)
         }
-        _ => Entity::npc(x, y, "Unknown", glyph, color, vec!["...".into()]),
+        _ => Entity::npc(x, y, &t("Unknown"), glyph, color, vec![t("...")]),
     }
 }
 

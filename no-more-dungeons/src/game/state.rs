@@ -18,6 +18,7 @@ use crate::game::rng::Rng;
 use crate::game::save::{SaveData, SerColor};
 use crate::game::targeting::TargetingState;
 use crate::engine::Glyph;
+use crate::game::i18n::{t, tf};
 
 /// Which UI mode the game is currently in.
 #[derive(Clone, Copy, PartialEq)]
@@ -237,9 +238,12 @@ impl GameState {
             bounty_kills: 0,
             bounty_required: 0,
             messages: vec![
-                (format!("Welcome, {}!", character.name), Color::Cyan),
-                (format!("Floor {} \u{2014} {}", floor, DungeonZone::from_floor(floor).name()), Color::DarkYellow),
-                ("Ctrl+G for controls guide.".into(), Color::Gray),
+                (tf("Welcome, {name}!", &[("name", &character.name)]), Color::Cyan),
+                (tf("Floor {floor} \u{2014} {zone}", &[
+                    ("floor", &floor.to_string()),
+                    ("zone", &t(DungeonZone::from_floor(floor).name())),
+                ]), Color::DarkYellow),
+                (t("Ctrl+G for controls guide."), Color::Gray),
             ],
             debris_warnings: Vec::new(),
             animations: AnimationQueue::new(),
@@ -336,7 +340,7 @@ impl GameState {
             scroll_item_cursor: 0,
             projectile: ProjectileState::new(),
         };
-        gs.messages.push(("Game loaded.".into(), Color::Cyan));
+        gs.messages.push((t("Game loaded."), Color::Cyan));
         gs
     }
 
@@ -374,8 +378,8 @@ impl GameState {
         use crate::game::animation;
         use crate::game::save;
 
-        self.messages.push(("You have been slain!".into(), Color::Red));
-        self.messages.push(("Permadeath \u{2014} all saves erased.".into(), Color::DarkRed));
+        self.messages.push((t("You have been slain!"), Color::Red));
+        self.messages.push((t("Permadeath \u{2014} all saves erased."), Color::DarkRed));
         self.animations.push(animation::screen_shake(5));
         save::delete_all_saves();
         self.mode = GameMode::Dead;
@@ -391,14 +395,17 @@ impl GameState {
         if self.bounty_kills >= self.bounty_required {
             self.gold += self.bounty_reward;
             self.messages.push((
-                format!("Bounty complete! +{}g reward!", self.bounty_reward),
+                tf("Bounty complete! +{gold}g reward!", &[("gold", &self.bounty_reward.to_string())]),
                 Color::DarkYellow,
             ));
             self.bounty_target = None;
             self.bounty_kills = 0;
         } else {
             self.messages.push((
-                format!("Bounty progress: {}/{}", self.bounty_kills, self.bounty_required),
+                tf("Bounty progress: {kills}/{required}", &[
+                    ("kills", &self.bounty_kills.to_string()),
+                    ("required", &self.bounty_required.to_string()),
+                ]),
                 Color::Gray,
             ));
         }
@@ -414,7 +421,7 @@ impl GameState {
             return;
         };
         self.xp += reward;
-        self.messages.push((format!("+{} XP", reward), Color::Rgb(180, 140, 255)));
+        self.messages.push((tf("+{xp} XP", &[("xp", &reward.to_string())]), Color::Rgb(180, 140, 255)));
 
         while self.xp >= self.xp_next {
             self.xp -= self.xp_next;
@@ -437,7 +444,11 @@ impl GameState {
             };
 
             self.messages.push((
-                format!("LEVEL UP! Lv.{} | +{} Max HP | +1 {} | Full Heal!", self.level, hp_gain, stat_name),
+                tf("LEVEL UP! Lv.{level} | +{hp} Max HP | +1 {stat} | Full Heal!", &[
+                    ("level", &self.level.to_string()),
+                    ("hp", &hp_gain.to_string()),
+                    ("stat", stat_name),
+                ]),
                 Color::Yellow,
             ));
             self.animations.push(animation::cell_flash(self.player_x, self.player_y, '+', Color::Yellow));
@@ -512,9 +523,9 @@ impl GameState {
                     .map(|i| i.name.clone()).unwrap_or_default();
                 if !repairable {
                     self.inventory.main_hand = None;
-                    self.messages.push((format!("{} shattered beyond repair!", name), Color::DarkRed));
+                    self.messages.push((tf("{name} shattered beyond repair!", &[("name", &name)]), Color::DarkRed));
                 } else {
-                    self.messages.push((format!("{} has broken!", name), Color::DarkRed));
+                    self.messages.push((tf("{name} has broken!", &[("name", &name)]), Color::DarkRed));
                 }
                 self.animations.push(animation::cell_flash(
                     self.player_x, self.player_y, '!', Color::DarkRed,
@@ -539,7 +550,7 @@ impl GameState {
             if self.crossbow_turns_to_load == 0 && self.crossbow_arrows_loaded < 3 {
                 self.crossbow_arrows_loaded += 1;
                 self.messages.push((
-                    format!("Arrow loaded! ({}/3 ready)", self.crossbow_arrows_loaded),
+                    tf("Arrow loaded! ({loaded}/3 ready)", &[("loaded", &self.crossbow_arrows_loaded.to_string())]),
                     Color::DarkYellow,
                 ));
             }

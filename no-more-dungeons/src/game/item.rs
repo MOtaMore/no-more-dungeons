@@ -14,6 +14,7 @@
 use serde::{Serialize, Deserialize};
 use crate::engine::Color;
 use crate::game::chargen::data::Subclass;
+use crate::game::i18n::{t, tf};
 use super::armor::ArmorStats;
 use super::potion::Consumable;
 
@@ -589,119 +590,119 @@ fn make_weapon(
 // ── Knight ──
 pub fn sword(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Sword,
-        "Espada equilibrada. Fiable en combate cuerpo a cuerpo.",
+        "Balanced sword. Reliable in melee combat.",
         '/', Grip::OneHand, 3, 1, ' ', Color::White, 0, material, status)
 }
 pub fn spear(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Spear,
-        "Lanza de alcance extendido. Ataca en línea hasta dos casillas.",
+        "Extended-reach spear. Strikes in a line up to two tiles.",
         '|', Grip::TwoHands, 3, 2, ' ', Color::White, 0, material, status)
 }
 pub fn scimitar(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Scimitar,
-        "Cimitarra curvada. Ataques en arco sobre el área adyacente.",
+        "Curved scimitar. Arcing strikes across the adjacent area.",
         '/', Grip::OneHand, 3, 1, ' ', Color::White, 0, material, status)
 }
 
 // ── Barbarian ──
 pub fn war_hammer(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::WarHammer,
-        "Martillo colosal. Barrido devastador sobre todos los enemigos adyacentes.",
+        "Colossal war hammer. A devastating sweep across all adjacent enemies.",
         '!', Grip::TwoHands, 5, 1, ' ', Color::White, 0, material, status)
 }
 pub fn dual_axe(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::DualAxe,
-        "Hachas duales. Barrida furiosa que golpea en todas direcciones.",
+        "Dual axes. A furious sweep that strikes in every direction.",
         'Y', Grip::TwoHands, 4, 1, ' ', Color::White, 0, material, status)
 }
 pub fn mace(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Mace,
-        "Maza contundente. Aplasta la armadura. Barrido al área adyacente.",
+        "Blunt mace. Crushes armor. Sweeps the adjacent area.",
         '!', Grip::OneHand, 4, 1, ' ', Color::White, 0, material, status)
 }
 
 // ── Assassin ──
 pub fn dagger(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Dagger,
-        "Daga ágil. Un golpe seguro más dos intentos de ataque adicionales.",
+        "Agile dagger. One guaranteed hit plus two extra attack attempts.",
         '-', Grip::OneHand, 2, 1, ' ', Color::White, 1, material, status)
 }
 pub fn poniard(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Poniard,
-        "Puñal de precisión. Triple intento de golpe en el área adyacente.",
+        "Precision poniard. Triple strike attempt across the adjacent area.",
         '-', Grip::OneHand, 2, 1, ' ', Color::White, 1, material, status)
 }
 pub fn estoc(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Estoc,
-        "Estoque fino. Penetra armaduras. Triple secuencia de golpes.",
+        "Slender estoc. Pierces armor. A triple sequence of strikes.",
         '/', Grip::OneHand, 3, 1, ' ', Color::White, 1, material, status)
 }
 
 // ── Hunter ──
 pub fn stealth_bow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::StealthBow,
-        "Arco furtivo. Puede disparar dos flechas por turno consumiendo más durabilidad.",
+        "Stealth bow. Can fire two arrows per turn at the cost of extra durability.",
         ')', Grip::TwoHands, 3, 7, '*', Color::DarkYellow, 1, material, status)
 }
 pub fn bow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Bow,
-        "Arco estándar. Dos flechas por turno con mayor gasto de durabilidad.",
+        "Standard bow. Two arrows per turn with higher durability cost.",
         ')', Grip::TwoHands, 3, 8, '*', Color::DarkYellow, 1, material, status)
 }
 pub fn hunting_bow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::HuntingBow,
-        "Arco de caza. Ligero y preciso. Doble disparo disponible.",
+        "Hunting bow. Light and precise. Double shot available.",
         ')', Grip::TwoHands, 3, 9, '*', Color::DarkYellow, 1, material, status)
 }
 
 // ── Royal Crossbowman ──
 pub fn light_crossbow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::LightCrossbow,
-        "Ballesta ligera. Carga una flecha en 2 turnos; dispara hasta 3.",
+        "Light crossbow. Loads an arrow in 2 turns; holds up to 3.",
         '}', Grip::TwoHands, 3, 6, '+', Color::Gray, 1, material, status)
 }
 pub fn crossbow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Crossbow,
-        "Ballesta estándar. Carga una flecha en 3 turnos; dispara hasta 3.",
+        "Standard crossbow. Loads an arrow in 3 turns; holds up to 3.",
         '}', Grip::TwoHands, 4, 7, '+', Color::Gray, 1, material, status)
 }
 pub fn mech_crossbow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::MechCrossbow,
-        "Ballesta mecánica. Carga una flecha en 4 turnos; dispara hasta 3.",
+        "Mechanical crossbow. Loads an arrow in 4 turns; holds up to 3.",
         '}', Grip::TwoHands, 5, 8, '+', Color::Gray, 1, material, status)
 }
 
 // ── Ranger ──
 pub fn royal_bow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::RoyalBow,
-        "Arco Real. Gran alcance. Dispara una flecha por turno.",
+        "Royal bow. Long range. Fires one arrow per turn.",
         ')', Grip::TwoHands, 3, 10, '*', Color::Green, 1, material, status)
 }
 pub fn longbow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Longbow,
-        "Arco Largo. Alcance excepcional. Una flecha por turno.",
+        "Longbow. Exceptional range. One arrow per turn.",
         ')', Grip::TwoHands, 3, 12, '*', Color::Green, 1, material, status)
 }
 pub fn heavy_bow(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::HeavyBow,
-        "Arco Pesado. Máximo alcance y daño. Una flecha por turno.",
+        "Heavy bow. Maximum range and damage. One arrow per turn.",
         ')', Grip::TwoHands, 4, 14, '*', Color::Green, 1, material, status)
 }
 
 // ── Mages ──
 pub fn wand(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Wand,
-        "Barita mágica. Carga hasta 3 proyectiles (1-3 turnos) para un ataque múltiple.",
+        "Magic wand. Charges up to 3 bolts (1-3 turns) for a multi-hit attack.",
         '\\', Grip::OneHand, 2, 6, '*', Color::Blue, 2, material, status)
 }
 pub fn magic_book(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::MagicBook,
-        "Libro Mágico. Mayor alcance que otras armas mágicas.",
+        "Magic book. Longer range than other magic weapons.",
         '=', Grip::TwoHands, 4, 10, '~', Color::Magenta, 2, material, status)
 }
 pub fn staff(material: Material, status: Status) -> Item {
     make_weapon(WeaponType::Staff,
-        "Báculo sagrado. Apunta hacia ti mismo para curar entre 2% y 15% de vida.",
+        "Sacred staff. Aim at yourself to heal between 2% and 15% of your HP.",
         '|', Grip::TwoHands, 4, 9, 'o', Color::DarkMagenta, 2, material, status)
 }
 
@@ -820,8 +821,8 @@ pub fn consumable_item(consumable: Consumable, disguise: &super::potion::PotionD
     let glyph = consumable.glyph();
     let color = consumable.display_color(disguise);
     let description = match &consumable {
-        Consumable::Potion(_) => "Una poción misteriosa.".to_string(),
-        Consumable::Scroll(k) => format!("Pergamino con runas arcanas. {}", k.name()),
+        Consumable::Potion(_) => t("A mysterious potion."),
+        Consumable::Scroll(k) => tf("Scroll etched with arcane runes. {name}", &[("name", k.name())]),
     };
     Item {
         name,

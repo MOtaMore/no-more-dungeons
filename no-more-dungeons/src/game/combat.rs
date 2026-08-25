@@ -9,6 +9,7 @@ use crate::game::spawn;
 use crate::game::state::{GameMode, GameState};
 use crate::game::targeting::{hit_chance, projectile_path};
 use crate::game::ai::enemy_turn;
+use crate::game::i18n::{t, tf};
 
 fn play_entity_sfx(entity: &Entity, audio: &mut Option<AudioEngine>) {
     if let EntityKind::Enemy(ref e) = entity.kind {
@@ -30,7 +31,7 @@ pub(crate) fn execute_melee_attack(
     // Check if weapon is broken before attacking.
     if let Some(w) = gs.inventory.equipped_weapon() {
         if w.is_broken() {
-            gs.messages.push(("Your weapon is broken! Visit a Blacksmith to repair it.".into(), Color::Red));
+            gs.messages.push((t("Your weapon is broken! Visit a Blacksmith to repair it."), Color::Red));
             return;
         }
     }
@@ -56,23 +57,28 @@ pub(crate) fn execute_melee_attack(
 
     if died {
         let drop = gs.handle_enemy_kill(eidx, character);
+        let target_name = t(gs.entities[eidx].name());
         if is_crit {
-            gs.messages.push((format!("CRITICAL! {} is destroyed! (+{}g)", gs.entities[eidx].name(), drop), Color::Magenta));
+            gs.messages.push((tf("CRITICAL! {target} is destroyed! (+{gold}g)", &[("target", &target_name), ("gold", &drop.to_string())]), Color::Magenta));
         } else {
-            gs.messages.push((format!("{} is defeated! (+{}g)", gs.entities[eidx].name(), drop), Color::Red));
+            gs.messages.push((tf("{target} is defeated! (+{gold}g)", &[("target", &target_name), ("gold", &drop.to_string())]), Color::Red));
         }
         handle_boss_death_effects(gs, killed_mk, ex, ey);
     } else if let EntityKind::Enemy(ref e) = gs.entities[eidx].kind {
         if e.hp == e.max_hp && e.boss_lives > 0 {
             gs.animations.push(animation::screen_shake(2));
-            gs.messages.push((format!("{} revives! ({} lives left)", e.name, e.boss_lives), Color::Magenta));
+            let name = t(&e.name);
+            gs.messages.push((tf("{target} revives! ({lives} lives left)", &[("target", &name), ("lives", &e.boss_lives.to_string())]), Color::Magenta));
         } else {
             gs.animations.push(animation::hit_spark(ex, ey, Color::DarkYellow, &mut gs.rng));
+            let name = t(&e.name);
             if is_crit {
                 gs.animations.push(animation::screen_shake(1));
-                gs.messages.push((format!("CRITICAL hit on {} for {} damage! (HP: {}/{})", e.name, dmg, e.hp, e.max_hp), Color::Magenta));
+                gs.messages.push((tf("CRITICAL hit on {target} for {dmg} damage! (HP: {hp}/{maxhp})",
+                    &[("target", &name), ("dmg", &dmg.to_string()), ("hp", &e.hp.to_string()), ("maxhp", &e.max_hp.to_string())]), Color::Magenta));
             } else {
-                gs.messages.push((format!("You hit {} for {} damage! (HP: {}/{})", e.name, dmg, e.hp, e.max_hp), Color::Yellow));
+                gs.messages.push((tf("You hit {target} for {dmg} damage! (HP: {hp}/{maxhp})",
+                    &[("target", &name), ("dmg", &dmg.to_string()), ("hp", &e.hp.to_string()), ("maxhp", &e.max_hp.to_string())]), Color::Yellow));
             }
         }
     }
@@ -82,7 +88,7 @@ pub(crate) fn execute_melee_attack(
         let heal = (gs.max_hp / 20).max(1);
         gs.hp = (gs.hp + heal).min(gs.max_hp);
         gs.animations.push(animation::heal_number(gs.player_x, gs.player_y, heal));
-        gs.messages.push((format!("Sadistic glee! +{} HP!", heal), Color::DarkGreen));
+        gs.messages.push((tf("Sadistic glee! +{heal} HP!", &[("heal", &heal.to_string())]), Color::DarkGreen));
     }
 
     // Wear weapon on attack.
@@ -108,7 +114,7 @@ pub(crate) fn execute_melee_grid_attack(
         execute_melee_attack(gs, character, eidx, audio);
     } else {
         gs.animations.push(animation::melee_slash(mcx, mcy));
-        gs.messages.push(("Swing misses!".into(), Color::Gray));
+        gs.messages.push((t("Swing misses!"), Color::Gray));
     }
     gs.turn += 1;
 }
@@ -128,7 +134,7 @@ pub(crate) fn handle_boss_death_effects(gs: &mut GameState, killed_mk: Option<Mo
                 }
             }
         }
-        gs.messages.push(("The Rat Queens scatter and flee!".into(), Color::DarkYellow));
+        gs.messages.push((t("The Rat Queens scatter and flee!"), Color::DarkYellow));
     }
     if mk == MonsterKind::HobgoblinKing {
         gs.debris_warnings.clear();
@@ -140,7 +146,7 @@ pub(crate) fn handle_boss_death_effects(gs: &mut GameState, killed_mk: Option<Mo
         gs.glyphs = gs.game_map.to_glyphs();
         gs.animations.push(animation::screen_shake(4));
         gs.animations.push(animation::cell_flash(boss_x, boss_y, '>', Color::White));
-        gs.messages.push(("A passage opens into the depths... (press '>' to descend)".into(), Color::Cyan));
+        gs.messages.push((t("A passage opens into the depths... (press '>' to descend)"), Color::Cyan));
     }
 }
 
@@ -173,7 +179,7 @@ pub(crate) fn fire_projectile(gs: &mut GameState, character: &Character) {
     // Check if weapon is broken (before any weapon-specific behavior, so a
     // broken Staff can't still be used to self-heal for free).
     if w.is_broken() {
-        gs.messages.push(("Your weapon is broken! Visit a Blacksmith to repair it.".into(), Color::Red));
+        gs.messages.push((t("Your weapon is broken! Visit a Blacksmith to repair it."), Color::Red));
         gs.targeting.deactivate();
         gs.mode = GameMode::Normal;
         return;
@@ -187,7 +193,7 @@ pub(crate) fn fire_projectile(gs: &mut GameState, character: &Character) {
         && gs.targeting.cursor_y == gs.player_y
     {
         if character.subclass != Some(Subclass::Cleric) {
-            gs.messages.push(("Only a Cleric can channel the Staff's healing magic!".into(), Color::Red));
+            gs.messages.push((t("Only a Cleric can channel the Staff's healing magic!"), Color::Red));
             gs.targeting.deactivate();
             gs.mode = GameMode::Normal;
             return;
@@ -198,7 +204,7 @@ pub(crate) fn fire_projectile(gs: &mut GameState, character: &Character) {
         let heal = gs.rng.range(min_heal, max_heal) as i32;
         gs.hp = (gs.hp + heal).min(gs.max_hp);
         gs.animations.push(animation::heal_number(gs.player_x, gs.player_y, heal));
-        gs.messages.push((format!("The Staff channels divine energy! +{} HP!", heal), Color::DarkGreen));
+        gs.messages.push((tf("The Staff channels divine energy! +{heal} HP!", &[("heal", &heal.to_string())]), Color::DarkGreen));
         gs.targeting.deactivate();
         gs.mode = GameMode::Normal;
         gs.apply_weapon_wear(1);
@@ -265,15 +271,15 @@ pub(crate) fn fire_projectile(gs: &mut GameState, character: &Character) {
         if crossbow_arrows > 0 { dmg *= crossbow_arrows as i32; }
         if wand_charges > 0 { dmg *= wand_charges as i32; }
         gs.projectile.damage = dmg;
-        let label = if is_hunter_dual { "Dual shot fired!" }
-            else if crossbow_arrows > 0 { "Multi-bolt fired!" }
-            else if wand_charges > 0 { "Overcharged blast!" }
-            else { "Fired!" };
-        gs.messages.push((label.into(), Color::Green));
+        let label = if is_hunter_dual { t("Dual shot fired!") }
+            else if crossbow_arrows > 0 { t("Multi-bolt fired!") }
+            else if wand_charges > 0 { t("Overcharged blast!") }
+            else { t("Fired!") };
+        gs.messages.push((label, Color::Green));
     } else {
         gs.projectile.target = None;
         gs.projectile.damage = 0;
-        gs.messages.push(("Missed!".into(), Color::Red));
+        gs.messages.push((t("Missed!"), Color::Red));
     }
 
     // Durability wear: special modes cost more.
@@ -310,7 +316,7 @@ fn resolve_projectile_turn(
         gs.targeting.active = true;
         gs.targeting.target_entity = None;
         gs.mode = GameMode::Targeting;
-        gs.messages.push(("Second shot! Aim and fire again.".into(), Color::Yellow));
+        gs.messages.push((t("Second shot! Aim and fire again."), Color::Yellow));
         return;
     }
     gs.turn += 1;
@@ -336,7 +342,7 @@ pub(crate) fn tick_projectile(
         let (wx, wy) = gs.projectile.path[gs.projectile.step];
         if !gs.game_map.is_transparent(wx, wy) {
             gs.projectile.reset();
-            gs.messages.push(("The projectile hits a wall!".into(), Color::DarkGray));
+            gs.messages.push((t("The projectile hits a wall!"), Color::DarkGray));
             resolve_projectile_turn(gs, character, discord, audio);
             return;
         }
@@ -359,21 +365,25 @@ pub(crate) fn tick_projectile(
                     } else { None };
                     if died {
                         let drop = gs.handle_enemy_kill(intercepted, character);
+                        let target_name = t(gs.entities[intercepted].name());
                         gs.messages.push((
-                            format!("Arrow intercepted! {} is destroyed! (+{}g)", gs.entities[intercepted].name(), drop),
+                            tf("Arrow intercepted! {target} is destroyed! (+{gold}g)",
+                                &[("target", &target_name), ("gold", &drop.to_string())]),
                             Color::Red,
                         ));
                         handle_boss_death_effects(gs, killed_mk, px, py);
                     } else if let EntityKind::Enemy(ref e) = gs.entities[intercepted].kind {
+                        let target_name = t(gs.entities[intercepted].name());
                         gs.messages.push((
-                            format!("Arrow intercepted by {}! ({} dmg, HP: {}/{})",
-                                gs.entities[intercepted].name(), gs.projectile.damage, e.hp, e.max_hp),
+                            tf("Arrow intercepted by {target}! ({dmg} dmg, HP: {hp}/{maxhp})",
+                                &[("target", &target_name), ("dmg", &gs.projectile.damage.to_string()), ("hp", &e.hp.to_string()), ("maxhp", &e.max_hp.to_string())]),
                             Color::Yellow,
                         ));
                     }
                 } else {
+                    let target_name = t(gs.entities[intercepted].name());
                     gs.messages.push((
-                        format!("Arrow deflected by {}!", gs.entities[intercepted].name()),
+                        tf("Arrow deflected by {target}!", &[("target", &target_name)]),
                         Color::DarkGray,
                     ));
                 }
@@ -400,16 +410,18 @@ pub(crate) fn tick_projectile(
                 } else { None };
                 if died {
                     let drop = gs.handle_enemy_kill(eidx, character);
+                    let target_name = t(gs.entities[eidx].name());
                     gs.messages.push((
-                        format!("{} is destroyed! (+{}g)", gs.entities[eidx].name(), drop),
+                        tf("{target} is destroyed! (+{gold}g)", &[("target", &target_name), ("gold", &drop.to_string())]),
                         Color::Red,
                     ));
                     handle_boss_death_effects(gs, killed_mk, ex, ey);
                 } else if let EntityKind::Enemy(ref e) = gs.entities[eidx].kind {
                     gs.animations.push(animation::hit_spark(ex, ey, Color::Yellow, &mut gs.rng));
+                    let target_name = t(gs.entities[eidx].name());
                     gs.messages.push((
-                        format!("{} takes {} damage! (HP: {}/{})",
-                            gs.entities[eidx].name(), gs.projectile.damage, e.hp, e.max_hp),
+                        tf("{target} takes {dmg} damage! (HP: {hp}/{maxhp})",
+                            &[("target", &target_name), ("dmg", &gs.projectile.damage.to_string()), ("hp", &e.hp.to_string()), ("maxhp", &e.max_hp.to_string())]),
                         Color::Yellow,
                     ));
                 }
@@ -435,7 +447,7 @@ pub(crate) fn execute_knight_line(
     let dy = (gs.melee_cursor_y - gs.player_y).signum();
 
     if dx == 0 && dy == 0 {
-        gs.messages.push(("Choose a direction first!".into(), Color::Gray));
+        gs.messages.push((t("Choose a direction first!"), Color::Gray));
         return;
     }
 
@@ -453,7 +465,7 @@ pub(crate) fn execute_knight_line(
         }
     }
     if !hit_any {
-        gs.messages.push(("Line strike cuts through empty air!".into(), Color::Gray));
+        gs.messages.push((t("Line strike cuts through empty air!"), Color::Gray));
     }
     gs.turn += 1;
 }
@@ -468,7 +480,7 @@ pub(crate) fn execute_barbarian_sweep(
     // applies to every other melee hit, including the other class specials).
     if let Some(w) = gs.inventory.equipped_weapon() {
         if w.is_broken() {
-            gs.messages.push(("Your weapon is broken! Visit a Blacksmith to repair it.".into(), Color::Red));
+            gs.messages.push((t("Your weapon is broken! Visit a Blacksmith to repair it."), Color::Red));
             return;
         }
     }
@@ -503,17 +515,20 @@ pub(crate) fn execute_barbarian_sweep(
             } else { None };
             if died {
                 let drop = gs.handle_enemy_kill(eidx, character);
-                gs.messages.push((format!("{} swept away! (+{}g)", gs.entities[eidx].name(), drop), Color::Red));
+                let target_name = t(gs.entities[eidx].name());
+                gs.messages.push((tf("{target} swept away! (+{gold}g)", &[("target", &target_name), ("gold", &drop.to_string())]), Color::Red));
                 handle_boss_death_effects(gs, killed_mk, ex, ey);
             } else if let EntityKind::Enemy(ref e) = gs.entities[eidx].kind {
                 gs.animations.push(animation::hit_spark(ex, ey, Color::DarkYellow, &mut gs.rng));
-                gs.messages.push((format!("Sweep: {} takes {} dmg! ({}/{})", e.name, dmg, e.hp, e.max_hp), Color::Yellow));
+                let target_name = t(&e.name);
+                gs.messages.push((tf("Sweep: {target} takes {dmg} dmg! ({hp}/{maxhp})",
+                    &[("target", &target_name), ("dmg", &dmg.to_string()), ("hp", &e.hp.to_string()), ("maxhp", &e.max_hp.to_string())]), Color::Yellow));
             }
             hit_any = true;
         }
     }
     if !hit_any {
-        gs.messages.push(("Sweep hits nothing!".into(), Color::Gray));
+        gs.messages.push((t("Sweep hits nothing!"), Color::Gray));
     }
     gs.apply_weapon_wear(2);
     gs.turn += 1;
@@ -532,7 +547,7 @@ pub(crate) fn execute_assassin_triple(
         if gs.rng.range(0, 99) < 60 {                         // Hit 2: 60% chance
             execute_melee_attack(gs, character, eidx, audio);
         } else {
-            gs.messages.push(("Second strike misses!".into(), Color::Gray));
+            gs.messages.push((t("Second strike misses!"), Color::Gray));
         }
     }
 
@@ -540,7 +555,7 @@ pub(crate) fn execute_assassin_triple(
         if gs.rng.range(0, 99) < 40 {                         // Hit 3: 40% chance
             execute_melee_attack(gs, character, eidx, audio);
         } else {
-            gs.messages.push(("Third strike misses!".into(), Color::Gray));
+            gs.messages.push((t("Third strike misses!"), Color::Gray));
         }
     }
     gs.turn += 1;
@@ -553,22 +568,22 @@ pub(crate) fn execute_assassin_triple(
 pub(crate) fn execute_warlock_summon(gs: &mut GameState) {
     if let Some(w) = gs.inventory.equipped_weapon() {
         if w.is_broken() {
-            gs.messages.push(("Your weapon is broken! Visit a Blacksmith to repair it.".into(), Color::Red));
+            gs.messages.push((t("Your weapon is broken! Visit a Blacksmith to repair it."), Color::Red));
             return;
         }
     }
 
     if gs.entities.iter().any(|e| e.alive && matches!(e.kind, EntityKind::Summon(_))) {
-        gs.messages.push(("You already have a summoned ally!".into(), Color::DarkYellow));
+        gs.messages.push((t("You already have a summoned ally!"), Color::DarkYellow));
         return;
     }
 
     if spawn::summon_ally_near(gs.player_x, gs.player_y, &gs.game_map, &mut gs.entities, &mut gs.rng) {
         gs.animations.push(animation::cell_flash(gs.player_x, gs.player_y, '*', Color::Magenta));
-        gs.messages.push(("You summon a loyal Imp to fight by your side!".into(), Color::Magenta));
+        gs.messages.push((t("You summon a loyal Imp to fight by your side!"), Color::Magenta));
         gs.turn += 1;
     } else {
-        gs.messages.push(("There's no room to summon anything here!".into(), Color::Gray));
+        gs.messages.push((t("There's no room to summon anything here!"), Color::Gray));
     }
 }
 

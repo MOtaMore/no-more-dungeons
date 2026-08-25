@@ -5,6 +5,7 @@
 
 use serde::{Serialize, Deserialize};
 use crate::engine::Color;
+use crate::game::i18n::{t, tf};
 use super::rng::Rng;
 
 // ════════════════════════════════════════════════════
@@ -136,10 +137,10 @@ impl PotionDisguise {
     pub fn display_name(&self, kind: PotionKind) -> String {
         let idx = kind as usize;
         if self.identified[idx] {
-            kind.name().to_string()
+            t(kind.name())
         } else {
             let disguise = self.mapping[idx];
-            format!("{} Potion", DISGUISE_NAMES[disguise])
+            tf("{color} Potion", &[("color", &t(DISGUISE_NAMES[disguise]))])
         }
     }
 
@@ -193,7 +194,7 @@ impl Consumable {
     pub fn display_name(&self, disguise: &PotionDisguise) -> String {
         match self {
             Consumable::Potion(k) => disguise.display_name(*k),
-            Consumable::Scroll(k) => k.name().to_string(),
+            Consumable::Scroll(k) => t(k.name()),
         }
     }
 

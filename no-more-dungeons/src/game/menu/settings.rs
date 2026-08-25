@@ -1,4 +1,5 @@
 use crate::game::config::Config;
+use crate::game::i18n;
 use crate::input::{Event, Key};
 
 // ── Setting tabs ──
@@ -8,6 +9,7 @@ pub enum SettingsTab {
     Graphics,
     Controls,
     Sound,
+    Language,
 }
 
 impl SettingsTab {
@@ -15,6 +17,7 @@ impl SettingsTab {
         SettingsTab::Graphics,
         SettingsTab::Controls,
         SettingsTab::Sound,
+        SettingsTab::Language,
     ];
 
     pub fn label(self) -> &'static str {
@@ -22,6 +25,7 @@ impl SettingsTab {
             SettingsTab::Graphics => "Graphics",
             SettingsTab::Controls => "Controls",
             SettingsTab::Sound => "Sound",
+            SettingsTab::Language => "Language",
         }
     }
 
@@ -30,6 +34,7 @@ impl SettingsTab {
             SettingsTab::Graphics => 0,
             SettingsTab::Controls => 1,
             SettingsTab::Sound => 2,
+            SettingsTab::Language => 3,
         }
     }
 
@@ -53,6 +58,10 @@ const GFX_ROWS: usize = 5;
 ///   1 = SFX volume
 ///   2 = Ambient volume
 const SND_ROWS: usize = 3;
+
+/// Language tab rows:
+///   0 = Language (English / Español / Português)
+const LANG_ROWS: usize = 1;
 
 pub enum SettingsResult {
     Stay,
@@ -78,6 +87,7 @@ impl SettingsScreen {
             SettingsTab::Graphics => GFX_ROWS,
             SettingsTab::Controls => 0, // Controls tab is informational, no editable rows
             SettingsTab::Sound => SND_ROWS,
+            SettingsTab::Language => LANG_ROWS,
         }
     }
 
@@ -182,6 +192,16 @@ impl SettingsScreen {
                     _ => {}
                 }
             }
+            SettingsTab::Language => {
+                if self.row == 0 {
+                    config.language = if dir > 0 {
+                        config.language.next()
+                    } else {
+                        config.language.prev()
+                    };
+                    i18n::set_language(config.language);
+                }
+            }
         }
     }
 
@@ -208,6 +228,12 @@ impl SettingsScreen {
                         config.ambient_volume = if config.ambient_volume > 0 { 0 } else { 60 };
                     }
                     _ => {}
+                }
+            }
+            SettingsTab::Language => {
+                if self.row == 0 {
+                    config.language = config.language.next();
+                    i18n::set_language(config.language);
                 }
             }
         }

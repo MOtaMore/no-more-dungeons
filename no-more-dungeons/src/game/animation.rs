@@ -4,6 +4,7 @@
 /// Each animation type has a duration in frames and per-frame rendering.
 
 use crate::engine::Color;
+use super::i18n::t;
 use super::rng::Rng;
 
 // ══════════════════════════════════════════════════════
@@ -259,7 +260,7 @@ impl AnimationQueue {
                         let c = if *frame < 5 { Color::DarkRed } else if *frame < 10 { Color::Red } else { Color::DarkYellow };
                         texts.push((name.clone(), 0, c));
                         if *frame >= 5 && *frame < 12 {
-                            texts.push(("A powerful presence awaits...".to_string(), 2, Color::DarkGray));
+                            texts.push((t("A powerful presence awaits..."), 2, Color::DarkGray));
                         }
                     }
                 }

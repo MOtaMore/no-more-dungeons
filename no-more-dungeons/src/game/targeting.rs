@@ -7,6 +7,7 @@
 
 use crate::engine::{Color, Glyph, Terminal, Viewport, STYLE_BOLD};
 use super::entity::Entity;
+use super::i18n::{t, tf};
 use super::item::WeaponStats;
 
 /// State of the targeting mode.
@@ -182,10 +183,10 @@ pub fn draw_targeting_overlay(
 
         // Weapon info bar at the bottom of the targeting line.
         let info = format!(
-            " [{}] Range: {} | {} ",
+            " [{}] {} | {} ",
             weapon.grip_label(),
-            weapon.range,
-            weapon.kind_label(),
+            tf("Range: {range}", &[("range", &weapon.range.to_string())]),
+            t(weapon.kind_label()),
         );
         let info_y = sy.saturating_add(1);
         terminal.print(hud_x, info_y, &info, Color::DarkCyan, Color::Rgb(20, 20, 40));

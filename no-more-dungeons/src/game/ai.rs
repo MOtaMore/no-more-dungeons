@@ -3,6 +3,7 @@ use crate::game::animation;
 use crate::game::chargen::data::{Character, Talent};
 use crate::game::combat::handle_boss_death_effects;
 use crate::game::entity::{EntityKind, Entity, MonsterKind, SummonData};
+use crate::game::i18n::{t, tf};
 use crate::game::spawn;
 use crate::game::state::GameState;
 
@@ -75,7 +76,7 @@ pub(crate) fn enemy_turn(
                         gs.animations.push(animation::cell_flash(tx, ty, '!', Color::DarkYellow));
                     }
                 }
-                gs.messages.push(("The Hobgoblin King hurls debris!".into(), Color::Red));
+                gs.messages.push((t("The Hobgoblin King hurls debris!"), Color::Red));
             }
             continue;
         }
@@ -93,7 +94,7 @@ pub(crate) fn enemy_turn(
                 let magic_dmg = (raw_dmg / 2).max(1);
                 gs.hp -= magic_dmg;
                 gs.animations.push(animation::cell_flash(gs.player_x, gs.player_y, '*', Color::Magenta));
-                gs.messages.push((format!("The Cursed Necromancer casts dark magic for {} damage!", magic_dmg), Color::Magenta));
+                gs.messages.push((tf("The Cursed Necromancer casts dark magic for {dmg} damage!", &[("dmg", &magic_dmg.to_string())]), Color::Magenta));
             }
 
             if dist <= 3 {
@@ -136,7 +137,7 @@ pub(crate) fn enemy_turn(
                 if let EntityKind::Enemy(ref mut ed) = gs.entities[i].kind { ed.ai_state = 1; }
                 let spawned = spawn::summon_near(ex, ey, MonsterKind::Rat, 5, gs.floor, &gs.game_map, &mut gs.entities, &mut gs.rng);
                 if spawned > 0 {
-                    gs.messages.push((format!("The Rat King summons {} rats!", spawned), Color::Red));
+                    gs.messages.push((tf("The Rat King summons {count} rats!", &[("count", &spawned.to_string())]), Color::Red));
                     gs.animations.push(animation::screen_shake(1));
                 }
             }
@@ -144,7 +145,7 @@ pub(crate) fn enemy_turn(
                 if let EntityKind::Enemy(ref mut ed) = gs.entities[i].kind { ed.ai_state = 2; }
                 let spawned = spawn::summon_near(ex, ey, MonsterKind::Rat, 5, gs.floor, &gs.game_map, &mut gs.entities, &mut gs.rng);
                 if spawned > 0 {
-                    gs.messages.push((format!("The Rat King summons {} more rats!", spawned), Color::Red));
+                    gs.messages.push((tf("The Rat King summons {count} more rats!", &[("count", &spawned.to_string())]), Color::Red));
                     gs.animations.push(animation::screen_shake(2));
                 }
             }
@@ -259,8 +260,8 @@ pub(crate) fn apply_enemy_attack(
     let dodge_chance = ((player_dex * 3) as u32).min(30);
     let dodge_roll = gs.rng.range(0, 99) as u32;
     if dodge_roll < dodge_chance {
-        let name = edata.name.clone();
-        gs.messages.push((format!("You dodge {}'s attack!", name), Color::Cyan));
+        let name = t(&edata.name);
+        gs.messages.push((tf("You dodge {name}'s attack!", &[("name", &name)]), Color::Cyan));
         gs.animations.push(animation::cell_flash(gs.player_x, gs.player_y, '~', Color::Cyan));
         return;
     }
@@ -294,9 +295,9 @@ pub(crate) fn apply_enemy_attack(
                     let name = item.name.clone();
                     if !repairable {
                         gs.inventory.armor[pick] = None;
-                        gs.messages.push((format!("{} shattered beyond repair!", name), Color::DarkRed));
+                        gs.messages.push((tf("{name} shattered beyond repair!", &[("name", &name)]), Color::DarkRed));
                     } else {
-                        gs.messages.push((format!("{} broke!", name), Color::DarkRed));
+                        gs.messages.push((tf("{name} broke!", &[("name", &name)]), Color::DarkRed));
                     }
                 }
             }
@@ -306,17 +307,17 @@ pub(crate) fn apply_enemy_attack(
     // Play creature SFX.
     play_entity_sfx(&gs.entities[i], audio);
 
-    let name = if let EntityKind::Enemy(ref e) = gs.entities[i].kind { e.name.clone() } else { String::new() };
+    let name = if let EntityKind::Enemy(ref e) = gs.entities[i].kind { t(&e.name) } else { String::new() };
     if is_crit {
         gs.animations.push(animation::screen_shake(2));
         gs.animations.push(animation::cell_flash(gs.player_x, gs.player_y, '!', Color::Red));
-        gs.messages.push((format!("CRITICAL! {} smashes you for {} damage!", name, dmg), Color::Red));
+        gs.messages.push((tf("CRITICAL! {name} smashes you for {dmg} damage!", &[("name", &name), ("dmg", &dmg.to_string())]), Color::Red));
     } else {
         if dmg > raw_dmg / 2 {
             gs.animations.push(animation::screen_shake(1));
         }
         gs.animations.push(animation::cell_flash(gs.player_x, gs.player_y, 'X', Color::Red));
-        gs.messages.push((format!("{} hits you for {} damage!", name, dmg), Color::Red));
+        gs.messages.push((tf("{name} hits you for {dmg} damage!", &[("name", &name), ("dmg", &dmg.to_string())]), Color::Red));
     }
 }
 
@@ -348,22 +349,22 @@ fn apply_enemy_attack_on_summon(
 
     play_entity_sfx(&gs.entities[i], audio);
 
-    let attacker_name = if let EntityKind::Enemy(ref e) = gs.entities[i].kind { e.name.clone() } else { String::new() };
+    let attacker_name = if let EntityKind::Enemy(ref e) = gs.entities[i].kind { t(&e.name) } else { String::new() };
     let sx = gs.entities[summon_idx].x;
     let sy = gs.entities[summon_idx].y;
-    let summon_name = gs.entities[summon_idx].name().to_string();
+    let summon_name = t(gs.entities[summon_idx].name());
     let died = gs.entities[summon_idx].take_damage(dmg);
 
     gs.animations.push(animation::damage_number(sx, sy, dmg));
     if died {
         gs.animations.push(animation::cell_flash(sx, sy, 'X', Color::Red));
-        gs.messages.push((format!("{} destroys your {}!", attacker_name, summon_name), Color::Red));
+        gs.messages.push((tf("{attacker} destroys your {summon}!", &[("attacker", &attacker_name), ("summon", &summon_name)]), Color::Red));
     } else if is_crit {
         gs.animations.push(animation::cell_flash(sx, sy, '!', Color::Red));
-        gs.messages.push((format!("CRITICAL! {} smashes your {} for {} damage!", attacker_name, summon_name, dmg), Color::Red));
+        gs.messages.push((tf("CRITICAL! {attacker} smashes your {summon} for {dmg} damage!", &[("attacker", &attacker_name), ("summon", &summon_name), ("dmg", &dmg.to_string())]), Color::Red));
     } else {
         gs.animations.push(animation::cell_flash(sx, sy, 'X', Color::Red));
-        gs.messages.push((format!("{} hits your {} for {} damage!", attacker_name, summon_name, dmg), Color::Red));
+        gs.messages.push((tf("{attacker} hits your {summon} for {dmg} damage!", &[("attacker", &attacker_name), ("summon", &summon_name), ("dmg", &dmg.to_string())]), Color::Red));
     }
 }
 
@@ -398,7 +399,7 @@ fn apply_summon_attack(
     audio: &mut Option<AudioEngine>,
 ) {
     let (summon_dmg, summon_name) = if let EntityKind::Summon(ref s) = gs.entities[summon_idx].kind {
-        (s.damage as i32, s.name.clone())
+        (s.damage as i32, t(&s.name))
     } else { return; };
     let enemy_def = if let EntityKind::Enemy(ref e) = gs.entities[target_idx].kind { e.defense as i32 } else { return; };
     let dmg = (summon_dmg - enemy_def).max(1);
@@ -414,9 +415,9 @@ fn apply_summon_attack(
     } else { None };
 
     if died {
-        let target_name = gs.entities[target_idx].name().to_string();
+        let target_name = t(gs.entities[target_idx].name());
         let drop = gs.handle_enemy_kill(target_idx, character);
-        gs.messages.push((format!("Your {} finishes off {}! (+{}g)", summon_name, target_name, drop), Color::Green));
+        gs.messages.push((tf("Your {summon} finishes off {target}! (+{gold}g)", &[("summon", &summon_name), ("target", &target_name), ("gold", &drop.to_string())]), Color::Green));
         handle_boss_death_effects(gs, killed_mk, tx, ty);
 
         if let EntityKind::Summon(ref mut s) = gs.entities[summon_idx].kind {
@@ -430,14 +431,14 @@ fn apply_summon_attack(
             s.damage = new_dmg;
             s.defense = new_def;
             if new_level.floor() > old_level.floor() {
-                gs.messages.push((format!("Your {} grows stronger! (Level {})", s.name, new_level.floor() as u8), Color::Magenta));
+                gs.messages.push((tf("Your {summon} grows stronger! (Level {level})", &[("summon", &t(&s.name)), ("level", &(new_level.floor() as u8).to_string())]), Color::Magenta));
             }
         }
     } else {
         let (hp, max_hp, name) = if let EntityKind::Enemy(ref e) = gs.entities[target_idx].kind {
-            (e.hp, e.max_hp, e.name.clone())
+            (e.hp, e.max_hp, t(&e.name))
         } else { (0, 0, String::new()) };
-        gs.messages.push((format!("Your {} hits {} for {} dmg! ({}/{})", summon_name, name, dmg, hp, max_hp), Color::Green));
+        gs.messages.push((tf("Your {summon} hits {target} for {dmg} dmg! ({hp}/{max_hp})", &[("summon", &summon_name), ("target", &name), ("dmg", &dmg.to_string()), ("hp", &hp.to_string()), ("max_hp", &max_hp.to_string())]), Color::Green));
     }
 }
 
@@ -456,10 +457,10 @@ fn tick_summon(
         false
     };
     if expired {
-        let name = gs.entities[i].name().to_string();
+        let name = t(gs.entities[i].name());
         gs.entities[i].alive = false;
         gs.entities[i].blocks = false;
-        gs.messages.push((format!("Your {} fades away.", name), Color::DarkGray));
+        gs.messages.push((tf("Your {summon} fades away.", &[("summon", &name)]), Color::DarkGray));
         return;
     }
 
@@ -521,7 +522,7 @@ pub(crate) fn tick_debris(
             let dmg = gs.rng.range(5, 12);
             gs.hp -= dmg;
             gs.animations.push(animation::screen_shake(2));
-            gs.messages.push((format!("Debris crashes on you for {} damage!", dmg), Color::Red));
+            gs.messages.push((tf("Debris crashes on you for {dmg} damage!", &[("dmg", &dmg.to_string())]), Color::Red));
         }
         // Same treatment as the player: flat damage, no defense mitigation.
         let hit_enemy = gs.entities.iter().position(|e| {
@@ -540,10 +541,10 @@ pub(crate) fn tick_debris(
             } else { None };
             if died {
                 let drop = gs.handle_enemy_kill(eidx, character);
-                gs.messages.push((format!("Debris crushes {}! (+{}g)", gs.entities[eidx].name(), drop), Color::Red));
+                gs.messages.push((tf("Debris crushes {target}! (+{gold}g)", &[("target", &t(gs.entities[eidx].name())), ("gold", &drop.to_string())]), Color::Red));
                 handle_boss_death_effects(gs, killed_mk, x, y);
             } else if let EntityKind::Enemy(ref e) = gs.entities[eidx].kind {
-                gs.messages.push((format!("Debris hits {} for {} dmg! ({}/{})", e.name, dmg, e.hp, e.max_hp), Color::DarkYellow));
+                gs.messages.push((tf("Debris hits {target} for {dmg} dmg! ({hp}/{max_hp})", &[("target", &t(&e.name)), ("dmg", &dmg.to_string()), ("hp", &e.hp.to_string()), ("max_hp", &e.max_hp.to_string())]), Color::DarkYellow));
             }
         }
     }
