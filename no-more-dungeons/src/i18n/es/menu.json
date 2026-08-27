@@ -3,21 +3,26 @@
   "New Game": "Nueva Partida",
   "Settings": "Ajustes",
   "Quit": "Salir",
-
   "[W/S] Navigate  [Enter] Select  [Esc] Quit": "[W/S] Navegar  [Enter] Seleccionar  [Esc] Salir",
   "[W/S] Navigate  [Enter] Load  [Esc] Back": "[W/S] Navegar  [Enter] Cargar  [Esc] Volver",
   "[TAB] Tab  [W/S] Navigate  [A/D] Adjust  [Enter] Toggle  [Esc] Back": "[TAB] Pestaña  [W/S] Navegar  [A/D] Ajustar  [Enter] Alternar  [Esc] Volver",
-
   "Load Game": "Cargar Partida",
   "Slot {n} - {name}": "Ranura {n} - {name}",
   "Floor {floor} | {zone} | Turn {turn}": "Piso {floor} | {zone} | Turno {turn}",
   "Slot {n} - Empty": "Ranura {n} - Vacía",
-
   "Graphics": "Gráficos",
   "Controls": "Controles",
   "Sound": "Sonido",
   "Language": "Idioma",
+  "Textures": "Texturas",
 
+  "Texture Pack": "Paquete de texturas",
+  "Off (ASCII)": "Desactivado (ASCII)",
+  "No packs installed.": "No hay paquetes instalados.",
+  "Drop a pack folder into `texturepacks/`": "Coloca la carpeta del paquete en `texturepacks/`",
+  "next to the game executable.": "junto al ejecutable del juego.",
+  "Each pack folder needs a pack.txt describing its": "Cada paquete necesita un pack.txt que describa su",
+  "tile size and sprite order. See TEXTURE_PACKS.md.": "tamaño de tile y orden de sprites. Ver TEXTURE_PACKS.md.",
   "CRT Filter": "Filtro CRT",
   "ON": "SÍ",
   "OFF": "NO",
@@ -30,7 +35,6 @@
   "Intensity": "Intensidad",
   "Simulates the curvature and scanlines": "Simula la curvatura y las líneas de",
   "of a classic CRT monitor.": "un monitor CRT clásico.",
-
   "Keyboard": "Teclado",
   "Move": "Mover",
   "Wait turn": "Esperar turno",
@@ -49,11 +53,10 @@
   "Controls are not configurable in this version.": "Los controles no son configurables en esta versión.",
   "Gamepad": "Mando",
   "Not available in this build.": "No disponible en esta versión.",
-
+  "Gamepad face buttons shown by position (A=South/B=East/X=West/Y=North).": "Los botones del mando se muestran por posición (A=Sur/B=Este/X=Oeste/Y=Norte).",
   "Music": "Música",
   "Sound Effects": "Efectos de sonido",
   "Ambient": "Ambiente",
   "[A/D] Adjust volume   [Enter] Mute/Restore": "[A/D] Ajustar volumen   [Enter] Silenciar/Restaurar",
-
   "Changes apply immediately across the whole game.": "Los cambios se aplican de inmediato en todo el juego."
 }

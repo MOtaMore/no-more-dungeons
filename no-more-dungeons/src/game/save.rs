@@ -54,6 +54,10 @@ pub struct SaveData {
     pub xp_next: u32,
     #[serde(default)]
     pub debris_warnings: Vec<(i32, i32, u8)>,
+    /// Turns remaining of "Lesser Noise" (stealth — reduced enemy detection
+    /// range), granted by the Invisibility Potion / Scroll of Stealth.
+    #[serde(default)]
+    pub stealth_turns: u32,
 }
 
 fn default_level() -> u32 { 1 }

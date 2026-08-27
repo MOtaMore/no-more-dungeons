@@ -1,8 +1,6 @@
 use serde::{Serialize, Deserialize};
 use crate::engine::{Color, Glyph, STYLE_DIM, STYLE_NONE};
 
-use super::definition::Interaction;
-
 /// The kind of terrain a tile represents.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TileKind {
@@ -41,27 +39,28 @@ pub enum TileKind {
 }
 
 impl TileKind {
-    /// Parse a tile kind from its string name (as used in JSON definitions).
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "wall" => TileKind::Wall,
-            "floor" => TileKind::Floor,
-            "door" => TileKind::Door,
-            "water" => TileKind::Water,
-            "shallow_water" => TileKind::ShallowWater,
-            "grass" => TileKind::Grass,
-            "bone" => TileKind::Bone,
-            "gravel" => TileKind::Gravel,
-            "moss" => TileKind::Moss,
-            "stairs_down" => TileKind::StairsDown,
-            "stairs_up" => TileKind::StairsUp,
-            "anvil" => TileKind::Anvil,
-            "shop_counter" => TileKind::ShopCounter,
-            "loom" => TileKind::Loom,
-            "hunter_post" => TileKind::HunterPost,
-            "void" => TileKind::Void,
-            _ => TileKind::Void,
-        }
+    /// Which texture-pack sprite replaces this tile, if any. `Void` has no
+    /// sprite — it's empty space and stays blank.
+    pub fn sprite(self) -> Option<crate::game::texturepack::SpriteKind> {
+        use crate::game::texturepack::SpriteKind as S;
+        Some(match self {
+            TileKind::Wall => S::Wall,
+            TileKind::Floor => S::Floor,
+            TileKind::Door => S::Door,
+            TileKind::Water => S::Water,
+            TileKind::ShallowWater => S::ShallowWater,
+            TileKind::Grass => S::Grass,
+            TileKind::Bone => S::Bone,
+            TileKind::Gravel => S::Gravel,
+            TileKind::Moss => S::Moss,
+            TileKind::StairsDown => S::StairsDown,
+            TileKind::StairsUp => S::StairsUp,
+            TileKind::Anvil => S::Anvil,
+            TileKind::ShopCounter => S::ShopCounter,
+            TileKind::Loom => S::Loom,
+            TileKind::HunterPost => S::HunterPost,
+            TileKind::Void => return None,
+        })
     }
 
     /// Whether this tile blocks movement by default.
@@ -75,20 +74,16 @@ impl TileKind {
     }
 }
 
-/// A single map tile with its type, visual representation, physical
-/// properties, and optional interaction.
+/// A single map tile with its type, visual representation, and physical
+/// properties.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tile {
     pub kind: TileKind,
     pub glyph: Glyph,
-    /// Physical material (e.g. `"stone"`, `"wood"`, `"dirt"`).
-    pub material: Option<String>,
     /// Explicit solid override (if `None`, inferred from `kind`).
     pub solid: Option<bool>,
     /// Explicit opaque override (if `None`, inferred from `kind`/solid).
     pub opaque: Option<bool>,
-    /// Interaction attached to this tile (NPC, container, stairs, etc.).
-    pub interaction: Option<Interaction>,
 }
 
 impl Tile {
@@ -96,10 +91,8 @@ impl Tile {
         Self {
             kind,
             glyph: Glyph::new(ch, fg, bg),
-            material: None,
             solid: None,
             opaque: None,
-            interaction: None,
         }
     }
 
@@ -107,10 +100,8 @@ impl Tile {
         Self {
             kind,
             glyph: Glyph::styled(ch, fg, bg, style),
-            material: None,
             solid: None,
             opaque: None,
-            interaction: None,
         }
     }
 
@@ -227,11 +218,9 @@ impl GameMap {
             // Return a static void tile for out-of-bounds
             static VOID: Tile = Tile {
                 kind: TileKind::Void,
-                glyph: Glyph { ch: ' ', fg: Color::Black, bg: Color::Black, style: 0 },
-                material: None,
+                glyph: Glyph { ch: ' ', fg: Color::Black, bg: Color::Black, style: 0, sprite: 0, shade: 0 },
                 solid: None,
                 opaque: None,
-                interaction: None,
             };
             &VOID
         }
@@ -245,7 +234,16 @@ impl GameMap {
 
     /// Convert to a glyph buffer for blitting onto a terminal.
     pub fn to_glyphs(&self) -> Vec<Glyph> {
-        self.tiles.iter().map(|t| t.glyph).collect()
+        // Tag each cell with its texture-pack sprite here rather than in the
+        // ~20 `Tile` constructors: the kind is the single source of truth and
+        // this is the one place tiles become renderable glyphs.
+        self.tiles
+            .iter()
+            .map(|t| match t.kind.sprite() {
+                Some(s) => t.glyph.with_sprite(s.id()),
+                None => t.glyph,
+            })
+            .collect()
     }
 
     /// Check if a position is walkable.

@@ -7,7 +7,7 @@ use web_sys::{
     CanvasRenderingContext2d, HtmlCanvasElement, ImageData, KeyboardEvent,
 };
 
-use super::renderer::{Renderer, CELL_H, CELL_W};
+use super::renderer::{cell_h, cell_w, Renderer};
 use crate::input::{self, Event};
 
 /// Browser window wrapper: canvas element + 2D context + event queue.
@@ -52,8 +52,8 @@ impl Window {
             }
         };
 
-        let pw = grid_w * CELL_W * scale;
-        let ph = grid_h * CELL_H * scale;
+        let pw = grid_w * cell_w() * scale;
+        let ph = grid_h * cell_h() * scale;
         canvas.set_width(pw);
         canvas.set_height(ph);
         // CSS sizing so the canvas fills the screen but the internal resolution stays fixed.

@@ -9,7 +9,7 @@ use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Icon, Window as WinitWindow, WindowAttributes, WindowId};
 
-use super::renderer::{Renderer, CELL_H, CELL_W};
+use super::renderer::{cell_h, cell_w, Renderer};
 use crate::input::{self, Event};
 
 /// Graphics state: OS window + softbuffer surface.
@@ -30,6 +30,10 @@ pub struct Window {
     grid_height: u32,
     scale: u32,
     title: String,
+    /// Cell size observed on the last poll. When a texture pack is swapped
+    /// the metrics change without the OS window changing size, so the grid
+    /// has to be recomputed off this rather than off a resize event.
+    cell_size: (u32, u32),
 }
 
 /// Temporary handler passed to winit's pump_app_events to collect events.
@@ -50,11 +54,11 @@ impl ApplicationHandler for EventCollector<'_> {
         if self.gfx.is_some() {
             return;
         }
-        let lw = self.grid_w * CELL_W * self.scale;
-        let lh = self.grid_h * CELL_H * self.scale;
+        let lw = self.grid_w * cell_w() * self.scale;
+        let lh = self.grid_h * cell_h() * self.scale;
         // Minimum: 60×24 grid cells
-        let min_lw = 60 * CELL_W * self.scale;
-        let min_lh = 24 * CELL_H * self.scale;
+        let min_lw = 60 * cell_w() * self.scale;
+        let min_lh = 24 * cell_h() * self.scale;
         let mut attrs = WindowAttributes::default()
             .with_title(self.title)
             .with_inner_size(winit::dpi::LogicalSize::new(lw, lh))
@@ -142,6 +146,7 @@ impl Window {
             grid_height: grid_h,
             scale,
             title: title.to_string(),
+            cell_size: (cell_w(), cell_h()),
         };
 
         // Pump events to trigger window creation (resumed handler).
@@ -164,6 +169,32 @@ impl Window {
     }
 
     /// Present the renderer's pixel buffer to the screen.
+    /// Ask the OS to resize the window so `grid_w`×`grid_h` cells fit exactly
+    /// at the current metrics.
+    ///
+    /// Swapping a texture pack changes how many pixels a cell takes without
+    /// changing the window, which would silently shrink or stretch the usable
+    /// grid — a 16px pack traded for the 10×13 font at 2× zoom loses a third
+    /// of its columns. Re-asking for the standard grid keeps the layout the
+    /// player expects.
+    pub fn request_grid_size(&mut self, grid_w: u32, grid_h: u32) {
+        if let Some(gfx) = &self.gfx {
+            let lw = grid_w * cell_w() * self.scale;
+            let lh = grid_h * cell_h() * self.scale;
+            let _ = gfx
+                .window
+                .request_inner_size(winit::dpi::LogicalSize::new(lw, lh));
+        }
+    }
+
+    /// Change the integer zoom used to turn window pixels into grid cells.
+    /// Pairs with `Renderer::set_scale` when a texture pack is swapped; the
+    /// zeroed cell size forces a regrid on the next poll.
+    pub fn set_scale(&mut self, scale: u32) {
+        self.scale = scale.max(1);
+        self.cell_size = (0, 0);
+    }
+
     pub fn present(&mut self, renderer: &Renderer) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(gfx) = &mut self.gfx {
             // Use the window's actual physical size for the surface —
@@ -244,6 +275,23 @@ impl Window {
             self.running = false;
         }
 
+        // A texture pack swap changes the cell size without resizing the OS
+        // window; treat that as a resize of the current physical size so the
+        // grid is recomputed against the new metrics.
+        let cur_cell = (cell_w(), cell_h());
+        let new_size = if cur_cell != self.cell_size {
+            self.cell_size = cur_cell;
+            self.gfx
+                .as_ref()
+                .map(|g| {
+                    let s = g.window.inner_size();
+                    (s.width, s.height)
+                })
+                .or(new_size)
+        } else {
+            new_size
+        };
+
         if let Some((pw, ph)) = new_size {
             // Convert physical pixels to logical pixels using the window's DPI scale factor.
             let dpi = self.gfx.as_ref()
@@ -251,8 +299,8 @@ impl Window {
                 .unwrap_or(1.0);
             let lw = (pw as f64 / dpi) as u32;
             let lh = (ph as f64 / dpi) as u32;
-            let new_w = lw / (CELL_W * self.scale);
-            let new_h = lh / (CELL_H * self.scale);
+            let new_w = lw / (cell_w() * self.scale);
+            let new_h = lh / (cell_h() * self.scale);
             if new_w > 0 && new_h > 0 && (new_w != self.grid_width || new_h != self.grid_height) {
                 self.grid_width = new_w;
                 self.grid_height = new_h;

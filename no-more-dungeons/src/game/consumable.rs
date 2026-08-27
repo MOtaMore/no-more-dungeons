@@ -4,7 +4,9 @@ use crate::game::chargen::data::Character;
 use crate::game::entity::EntityKind;
 use crate::game::i18n::{t, tf};
 use crate::game::item;
-use crate::game::potion::{Consumable, PotionKind, ScrollKind};
+use crate::game::potion::{
+    Consumable, PotionKind, ScrollKind, INVISIBILITY_POTION_TURNS, STEALTH_SCROLL_TURNS,
+};
 use crate::game::state::GameState;
 
 pub(crate) fn use_consumable(
@@ -68,6 +70,14 @@ fn use_potion(kind: &PotionKind, item_name: &str, gs: &mut GameState, character:
             character.stats.perception = character.stats.perception.saturating_sub(1).max(1);
             gs.messages.push((tf("Drank {item}. PER -1! Everything goes dark!", &[("item", item_name)]), Color::DarkGray));
             gs.animations.push(animation::screen_shake(2));
+        }
+        PotionKind::Invisibility => {
+            gs.stealth_turns = gs.stealth_turns.max(INVISIBILITY_POTION_TURNS);
+            gs.messages.push((tf(
+                "Drank {item}. You fade from sight! Lesser Noise for {turns} turns.",
+                &[("item", item_name), ("turns", &INVISIBILITY_POTION_TURNS.to_string())],
+            ), Color::DarkCyan));
+            gs.animations.push(animation::cell_flash(px, py, '*', Color::DarkCyan));
         }
         PotionKind::Decay => {
             // Damages a random equipped piece — weapon or armor — not always
@@ -220,6 +230,14 @@ fn use_scroll(kind: &ScrollKind, item_name: &str, gs: &mut GameState, character:
             gs.potion_disguise.identify_all();
             gs.messages.push((tf("Read {item}! All potions revealed!", &[("item", item_name)]), Color::Cyan));
             gs.animations.push(animation::cell_flash(px, py, '?', Color::Cyan));
+        }
+        ScrollKind::Stealth => {
+            gs.stealth_turns = gs.stealth_turns.max(STEALTH_SCROLL_TURNS);
+            gs.messages.push((tf(
+                "Read {item}! Your steps go silent. Lesser Noise for {turns} turns.",
+                &[("item", item_name), ("turns", &STEALTH_SCROLL_TURNS.to_string())],
+            ), Color::DarkCyan));
+            gs.animations.push(animation::cell_flash(px, py, '?', Color::DarkCyan));
         }
         ScrollKind::Enchant => {
             if let Some(ref mut held) = gs.inventory.main_hand {

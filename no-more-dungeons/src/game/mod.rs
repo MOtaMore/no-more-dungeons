@@ -22,3 +22,4 @@ pub mod save;
 pub mod spawn;
 pub mod state;
 pub mod targeting;
+pub mod texturepack;

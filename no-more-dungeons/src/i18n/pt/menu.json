@@ -17,6 +17,15 @@
   "Controls": "Controles",
   "Sound": "Som",
   "Language": "Idioma",
+  "Textures": "Texturas",
+
+  "Texture Pack": "Pacote de texturas",
+  "Off (ASCII)": "Desativado (ASCII)",
+  "No packs installed.": "Nenhum pacote instalado.",
+  "Drop a pack folder into `texturepacks/`": "Coloque a pasta do pacote em `texturepacks/`",
+  "next to the game executable.": "ao lado do executável do jogo.",
+  "Each pack folder needs a pack.txt describing its": "Cada pacote precisa de um pack.txt descrevendo seu",
+  "tile size and sprite order. See TEXTURE_PACKS.md.": "tamanho de tile e ordem dos sprites. Ver TEXTURE_PACKS.md.",
 
   "CRT Filter": "Filtro CRT",
   "ON": "SIM",
@@ -49,6 +58,7 @@
   "Controls are not configurable in this version.": "Os controles não são configuráveis nesta versão.",
   "Gamepad": "Controle",
   "Not available in this build.": "Não disponível nesta versão.",
+  "Gamepad face buttons shown by position (A=South/B=East/X=West/Y=North).": "Os botões do controle são mostrados pela posição (A=Sul/B=Leste/X=Oeste/Y=Norte).",
 
   "Music": "Música",
   "Sound Effects": "Efeitos sonoros",

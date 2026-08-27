@@ -14,6 +14,23 @@ pub struct Glyph {
     pub fg: Color,
     pub bg: Color,
     pub style: u8,
+    /// Texture-pack sprite id, or 0 for "none". When a pack is loaded and it
+    /// defines this id, the renderer draws the sprite instead of `ch`; every
+    /// other cell (all the UI text) keeps using the bitmap font.
+    ///
+    /// `serde(default)` matters: `GameMap` — and therefore every `Glyph` in
+    /// it — is written into save files, so saves made before this field
+    /// existed must still load.
+    #[serde(default)]
+    pub sprite: u16,
+    /// How far this cell is darkened, 0 = untouched, 255 = black.
+    ///
+    /// Field-of-view dimming works by darkening `fg`/`bg`, which a sprite
+    /// doesn't read — without this a texture pack would render the whole
+    /// level at full brightness with no fog of war. The renderer applies it
+    /// to sprite pixels so both paths dim together.
+    #[serde(default)]
+    pub shade: u8,
 }
 
 impl Glyph {
@@ -23,11 +40,19 @@ impl Glyph {
             fg,
             bg,
             style: STYLE_NONE,
+            sprite: 0,
+            shade: 0,
         }
     }
 
     pub fn styled(ch: char, fg: Color, bg: Color, style: u8) -> Self {
-        Self { ch, fg, bg, style }
+        Self { ch, fg, bg, style, sprite: 0, shade: 0 }
+    }
+
+    /// Same glyph, tagged with a texture-pack sprite id.
+    pub fn with_sprite(mut self, sprite: u16) -> Self {
+        self.sprite = sprite;
+        self
     }
 
     /// Empty cell (space on black background).
@@ -37,6 +62,8 @@ impl Glyph {
             fg: Color::White,
             bg: Color::Black,
             style: STYLE_NONE,
+            sprite: 0,
+            shade: 0,
         }
     }
 

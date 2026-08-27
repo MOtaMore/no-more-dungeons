@@ -96,7 +96,7 @@ pub(crate) fn execute_melee_attack(
     gs.apply_weapon_wear(wear);
 }
 
-/// Execute melee attack from the grid cursor (Ctrl+E).
+/// Execute melee attack from the grid cursor (F with a melee weapon).
 pub(crate) fn execute_melee_grid_attack(
     gs: &mut GameState,
     character: &mut Character,

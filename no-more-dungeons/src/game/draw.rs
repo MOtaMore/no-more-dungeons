@@ -1,4 +1,4 @@
-use crate::engine::{box_chars, Color, Terminal, Viewport};
+use crate::engine::{box_chars, Color, Glyph, Terminal, Viewport};
 use crate::game::chargen::data::{Character, Subclass, STAT_NAMES, STAT_SHORT};
 use crate::game::dungeon::DungeonZone;
 use crate::game::entity::{Entity, EntityKind, MonsterKind};
@@ -17,6 +17,8 @@ pub(crate) fn apply_fov_overlay(terminal: &mut Terminal, viewport: &Viewport, ga
     for wy in min_y..max_y {
         for wx in min_x..max_x {
             if let Some((sx, sy)) = viewport.world_to_screen(wx, wy) {
+                // `shade` mirrors each `darken` so texture-pack sprites, which
+                // don't read fg/bg, dim with the rest of the scene.
                 if game_map.is_visible(wx, wy) {
                     let dist_sq = (wx - px) * (wx - px) + (wy - py) * (wy - py);
                     if dist_sq > (radius - 3) * (radius - 3) {
@@ -24,18 +26,21 @@ pub(crate) fn apply_fov_overlay(terminal: &mut Terminal, viewport: &Viewport, ga
                         if let Some(g) = terminal.get_mut(sx, sy) {
                             g.fg = g.fg.darken(factor);
                             g.bg = g.bg.darken(factor);
+                            g.shade = (factor.clamp(0.0, 1.0) * 255.0) as u8;
                         }
                     }
                 } else if game_map.is_explored(wx, wy) {
                     if let Some(g) = terminal.get_mut(sx, sy) {
                         g.fg = g.fg.darken(0.75);
                         g.bg = g.bg.darken(0.75);
+                        g.shade = 191;
                     }
                 } else {
                     if let Some(g) = terminal.get_mut(sx, sy) {
                         g.ch = ' ';
                         g.fg = Color::Black;
                         g.bg = Color::Black;
+                        g.shade = 255;
                     }
                 }
             }
@@ -174,11 +179,11 @@ pub(crate) fn draw_stats_panel(
     terminal.draw_hsep(x, y, layout.stats_w.saturating_sub(2), Color::DarkCyan, bg);
     y += 1;
 
-    terminal.print(x, y, &tf("[Ctrl+G] {controls}", &[("controls", &t("Controls"))]), Color::DarkCyan, bg);
+    terminal.print(x, y, &tf("[G] {controls}", &[("controls", &t("Controls"))]), Color::DarkCyan, bg);
 }
 
 pub(crate) fn draw_controls_guide(terminal: &mut Terminal, layout: &GameLayout) {
-    let w = layout.grid_w.min(56);
+    let w = layout.grid_w.min(74);
     let h = 36u32;
     let bx = (layout.grid_w.saturating_sub(w)) / 2;
     let by = 1u32;
@@ -187,108 +192,126 @@ pub(crate) fn draw_controls_guide(terminal: &mut Terminal, layout: &GameLayout) 
     let key_fg = Color::Cyan;
     let desc_fg = Color::Gray;
     let section_fg = Color::DarkYellow;
+    let pad_fg = Color::Green;
 
     terminal.fill(bx, by, w, h, ' ', Color::White, bg);
     terminal.draw_box(bx, by, w, h, Color::DarkCyan, bg);
     let controls_guide_title = format!(" {} ", t("Controls Guide"));
     terminal.print(bx + 2, by, &controls_guide_title, title_fg, bg);
 
-    let mut y = by + 2;
     let x = bx + 2;
-    let kx = x + 20;
+    let kx = x + 18;
+    let gx = kx + 28;
+
+    // Column headers, so it's clear the third column is the gamepad
+    // equivalent and not another keyboard binding.
+    let mut y = by + 1;
+    terminal.print(kx, y, &t("Action"), Color::DarkGray, bg);
+    terminal.print(gx, y, &t("Gamepad"), Color::DarkGray, bg);
+    y += 1;
+
+    // A row helper: prints "[key]" at x, the action label at kx, and the
+    // gamepad glyph (if any — empty string for keyboard-only actions) at gx.
+    let row = |terminal: &mut Terminal, y: &mut u32, key: &str, label: &str, pad: &str| {
+        terminal.print(x, *y, key, key_fg, bg);
+        terminal.print(kx, *y, label, desc_fg, bg);
+        if !pad.is_empty() {
+            terminal.print(gx, *y, pad, pad_fg, bg);
+        }
+        *y += 1;
+    };
 
     let movement_hdr = format!("-- {} --", t("Movement"));
     terminal.print(x, y, &movement_hdr, section_fg, bg); y += 1;
-    terminal.print(x, y, "[WASD / Arrows]", key_fg, bg);
     let move_s = t("Move");
-    terminal.print(kx, y, &move_s, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[. / Space]", key_fg, bg);
+    row(terminal, &mut y, "[WASD / Arrows]", &move_s, "[D-Pad / Sticks]");
     let wait_turn = t("Wait a turn");
-    terminal.print(kx, y, &wait_turn, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[Shift + <]  (>)", key_fg, bg);
-    let descend_stairs = t("Descend stairs");
-    terminal.print(kx + 2, y, &descend_stairs, desc_fg, bg); y += 2;
+    row(terminal, &mut y, "[. / Space]", &wait_turn, "");
+    let scroll_log = t("Scroll messages");
+    row(terminal, &mut y, "[PgUp / PgDn]", &scroll_log, "");
+    y += 1;
 
     let combat_hdr = format!("-- {} --", t("Combat"));
     terminal.print(x, y, &combat_hdr, section_fg, bg); y += 1;
-    terminal.print(x, y, "[E]", key_fg, bg);
-    let interact_melee = t("Interact / Melee attack");
-    terminal.print(kx, y, &interact_melee, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[Ctrl+E]", key_fg, bg);
-    let melee_grid = t("Melee grid attack");
-    terminal.print(kx, y, &melee_grid, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[F]", key_fg, bg);
-    let ranged_mode = t("Ranged targeting mode");
-    terminal.print(kx, y, &ranged_mode, desc_fg, bg); y += 1;
-    terminal.print(x, y, "  [WASD / Arrows]", key_fg, bg);
+    let interact_s = t("Interact / Descend stairs");
+    row(terminal, &mut y, "[E]", &interact_s, "[X]");
+    let attack_s = t("Attack (melee or ranged)");
+    row(terminal, &mut y, "[F]", &attack_s, "[A]");
     let move_aim = t("Move aim cursor");
-    terminal.print(kx + 2, y, &move_aim, desc_fg, bg); y += 1;
-    terminal.print(x, y, "  [Tab]", key_fg, bg);
+    row(terminal, &mut y, "  [WASD / Arrows]", &move_aim, "[D-Pad / Sticks]");
     let cycle_target = t("Cycle next target");
-    terminal.print(kx + 2, y, &cycle_target, desc_fg, bg); y += 1;
-    terminal.print(x, y, "  [Enter]", key_fg, bg);
-    let fire_s = t("Fire");
-    terminal.print(kx + 2, y, &fire_s, desc_fg, bg); y += 1;
-    terminal.print(x, y, "  [ESC / F]", key_fg, bg);
-    let cancel_targeting = t("Cancel targeting");
-    terminal.print(kx + 2, y, &cancel_targeting, desc_fg, bg); y += 2;
+    row(terminal, &mut y, "  [Tab]", &cycle_target, "[LT]");
+    let fire_s = t("Attack");
+    row(terminal, &mut y, "  [Enter]", &fire_s, "[Y]");
+    let special_s = t("Weapon special ability");
+    row(terminal, &mut y, "[Q]", &special_s, "[LB]");
+    y += 1;
 
-    let inventory_hdr = format!("-- {}  [I] --", t("Inventory"));
+    let inventory_hdr = format!("-- {}  [I] / [RB] --", t("Inventory"));
     terminal.print(x, y, &inventory_hdr, section_fg, bg); y += 1;
-    terminal.print(x, y, "[Enter]", key_fg, bg);
-    let equip_weapon = t("Equip weapon");
-    terminal.print(kx, y, &equip_weapon, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[A]", key_fg, bg);
-    let equip_armor = t("Equip armor");
-    terminal.print(kx, y, &equip_armor, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[U]", key_fg, bg);
-    let unequip_weapon = t("Unequip weapon");
-    terminal.print(kx, y, &unequip_weapon, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[1-4]", key_fg, bg);
-    let unequip_armor_slot = t("Unequip armor slot");
-    terminal.print(kx, y, &unequip_armor_slot, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[D]", key_fg, bg);
-    let use_consumable = t("Use consumable");
-    terminal.print(kx, y, &use_consumable, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[X]", key_fg, bg);
+    let nav_s = t("Navigate");
+    row(terminal, &mut y, "[W/S / Arrows]", &nav_s, "[D-Pad / Sticks]");
+    let use_equip = t("Use / equip / unequip");
+    row(terminal, &mut y, "[Enter]", &use_equip, "[Y]");
+    let switch_panel = t("Backpack / Equipped");
+    row(terminal, &mut y, "[Tab]", &switch_panel, "[LT]");
     let drop_item = t("Drop item");
-    terminal.print(kx, y, &drop_item, desc_fg, bg); y += 2;
+    row(terminal, &mut y, "[X]", &drop_item, "");
+    y += 1;
 
     let system_hdr = format!("-- {} --", t("System"));
     terminal.print(x, y, &system_hdr, section_fg, bg); y += 1;
-    terminal.print(x, y, "[Ctrl+I]", key_fg, bg);
     let character_sheet = t("Character sheet");
-    terminal.print(kx, y, &character_sheet, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[Ctrl+V]", key_fg, bg);
+    row(terminal, &mut y, "[C]", &character_sheet, "[RT]");
     let visible_enemies = t("Visible Enemies");
-    terminal.print(kx, y, &visible_enemies, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[Ctrl+S]", key_fg, bg);
-    let save_game = t("Save game");
-    terminal.print(kx, y, &save_game, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[Ctrl+G]", key_fg, bg);
+    row(terminal, &mut y, "[V]", &visible_enemies, "[Select / Back]");
     let this_guide = t("This guide");
-    terminal.print(kx, y, &this_guide, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[F1]", key_fg, bg);
+    row(terminal, &mut y, "[G]", &this_guide, "[Start]");
+    let save_game = t("Save game");
+    row(terminal, &mut y, "[Ctrl+S]", &save_game, "");
     let toggle_crt = t("Toggle CRT effect");
-    terminal.print(kx, y, &toggle_crt, desc_fg, bg); y += 1;
-    terminal.print(x, y, "[ESC]", key_fg, bg);
+    row(terminal, &mut y, "[F1]", &toggle_crt, "");
     let quit_back_cancel = t("Quit / Back / Cancel");
-    terminal.print(kx, y, &quit_back_cancel, desc_fg, bg); y += 2;
+    row(terminal, &mut y, "[ESC]", &quit_back_cancel, "[B]");
+    y += 1;
 
-    let close_guide = t("[ESC / G] Close this guide");
+    let gamepad_note = t("Gamepad face buttons shown by position (A=South/B=East/X=West/Y=North) — matches Xbox and Steam Deck labels directly.");
+    terminal.print_wrap(x, y, w.saturating_sub(4), 2, &gamepad_note, Color::DarkGray, bg);
+    y += 2;
+
+    let close_guide = t("[ESC / G / B] Close this guide");
     terminal.print(x, y, &close_guide, Color::DarkGray, bg);
 }
 
-pub(crate) fn draw_log_panel(terminal: &mut Terminal, layout: &GameLayout, messages: &[(String, Color)]) {
+pub(crate) fn draw_log_panel(
+    terminal: &mut Terminal,
+    layout: &GameLayout,
+    messages: &[(String, Color)],
+    scroll: usize,
+) {
     let x = 1u32;
     let y_start = layout.log_y;
     let max_lines = layout.log_h as usize;
     let bg = Color::Black;
 
-    let start = messages.len().saturating_sub(max_lines);
-    for (i, (msg, color)) in messages[start..].iter().enumerate() {
+    // `scroll` counts lines back from the newest message. Clamp it so it can
+    // never scroll past the top of the history.
+    let max_scroll = messages.len().saturating_sub(max_lines);
+    let scroll = scroll.min(max_scroll);
+    let end = messages.len().saturating_sub(scroll);
+    let start = end.saturating_sub(max_lines);
+
+    for (i, (msg, color)) in messages[start..end].iter().enumerate() {
         let y = y_start + i as u32;
         terminal.print(x, y, msg, *color, bg);
+    }
+
+    // Only say so while actually scrolled back, so the hint never competes
+    // with the newest message during normal play.
+    if scroll > 0 {
+        let marker = tf("[{n} more below - PgDn]", &[("n", &scroll.to_string())]);
+        let mx = layout.grid_w.saturating_sub(marker.chars().count() as u32 + 2);
+        terminal.print(mx, y_start + max_lines as u32 - 1, &marker, Color::DarkYellow, bg);
     }
 }
 
@@ -444,7 +467,18 @@ where
     }
 }
 
-pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout, inventory: &Inventory, cursor: usize, subclass: Option<Subclass>, disguise: &PotionDisguise) {
+pub(crate) fn draw_inventory_screen(
+    terminal: &mut Terminal,
+    layout: &GameLayout,
+    inventory: &Inventory,
+    cursor: usize,
+    subclass: Option<Subclass>,
+    disguise: &PotionDisguise,
+    // `panel`: 0 = the backpack list has the cursor, 1 = the equipped slots do.
+    // `equip_cursor`: row within the equipped panel — 0 = main hand, 1–4 = armor.
+    panel: u8,
+    equip_cursor: usize,
+) {
     let w = layout.map_w.min(60);
     let h = layout.map_h.min(30);
     let bx = (layout.map_w.saturating_sub(w)) / 2;
@@ -458,8 +492,18 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
 
     let mut y = by + 2;
 
-    terminal.print(bx + 2, y, &t("Equipped:"), Color::DarkCyan, bg);
+    let equipped_hdr = if panel == 1 { Color::Cyan } else { Color::DarkCyan };
+    terminal.print(bx + 2, y, &t("Equipped:"), equipped_hdr, bg);
     y += 1;
+
+    // Cursor marker for the equipped panel, drawn in the gutter so the slot
+    // text below stays aligned whether or not this panel is active.
+    let equip_top = y;
+    if panel == 1 {
+        terminal.set(bx + 2, equip_top + equip_cursor as u32,
+            Glyph::styled('>', Color::Yellow, bg, crate::engine::STYLE_BOLD));
+    }
+
     let main_label = t("Main");
     if let Some(ref item) = inventory.main_hand {
         let star = item.weapon.as_ref().map_or(false, |w| w.is_specialty(subclass));
@@ -501,7 +545,8 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
 
     terminal.draw_hsep(bx + 1, y, w - 2, Color::DarkCyan, bg);
     y += 1;
-    terminal.print(bx + 2, y, &tf("Backpack ({cur}/{cap}):", &[("cur", &inventory.backpack.len().to_string()), ("cap", &inventory.backpack_cap.to_string())]), Color::DarkCyan, bg);
+    let backpack_hdr = if panel == 0 { Color::Cyan } else { Color::DarkCyan };
+    terminal.print(bx + 2, y, &tf("Backpack ({cur}/{cap}):", &[("cur", &inventory.backpack.len().to_string()), ("cap", &inventory.backpack_cap.to_string())]), backpack_hdr, bg);
     y += 1;
 
     if inventory.backpack.is_empty() {
@@ -527,11 +572,11 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
                 terminal.print(bx + 2, y, &format!("  {}", tf("(... {n} below)", &[("n", &remaining_below.to_string())])), Color::DarkGray, bg);
                 break;
             }
-            let prefix = if i == cursor { "> " } else { "  " };
+            let prefix = if i == cursor && panel == 0 { "> " } else { "  " };
             let item_name_t = i18n::t_compound(&item.name);
             if let Some(ref ws) = item.weapon {
                 let star = if ws.is_specialty(subclass) { "*" } else { "" };
-                let fg = if i == cursor { Color::Yellow } else if ws.is_broken() { Color::DarkRed } else { ws.status.color() };
+                let fg = if i == cursor && panel == 0 { Color::Yellow } else if ws.is_broken() { Color::DarkRed } else { ws.status.color() };
                 let dur_info = if ws.is_broken() {
                     format!(" [{}]", t("BROKEN"))
                 } else {
@@ -540,14 +585,14 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
                 let label = format!("{}{} {}{} D:{}{}", prefix, item.glyph, star, item_name_t, ws.damage(), dur_info);
                 terminal.print(bx + 2, y, &label, fg, bg);
             } else if let Some(ref a) = item.armor {
-                let fg = if i == cursor { Color::Yellow } else if a.is_broken() { Color::DarkRed } else { Color::Cyan };
+                let fg = if i == cursor && panel == 0 { Color::Yellow } else if a.is_broken() { Color::DarkRed } else { Color::Cyan };
                 let dur_info = if a.is_broken() { format!(" [{}]", t("BROKEN")) } else { format!(" ({}/{})", a.current_durability, a.max_durability()) };
                 terminal.print(bx + 2, y, &format!("{}{} {}{}", prefix, item.glyph, item_name_t, dur_info), fg, bg);
             } else if let Some(ref c) = item.consumable {
-                let fg = if i == cursor { Color::Yellow } else { c.display_color(disguise) };
+                let fg = if i == cursor && panel == 0 { Color::Yellow } else { c.display_color(disguise) };
                 terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item_name_t), fg, bg);
             } else {
-                let fg = if i == cursor { Color::Yellow } else { Color::White };
+                let fg = if i == cursor && panel == 0 { Color::Yellow } else { Color::White };
                 terminal.print(bx + 2, y, &format!("{}{} {}", prefix, item.glyph, item_name_t), fg, bg);
             }
             y += 1;
@@ -555,7 +600,7 @@ pub(crate) fn draw_inventory_screen(terminal: &mut Terminal, layout: &GameLayout
     }
 
     let hint_y = by + h - 1;
-    let hint = format!(" {} ", t("ENTER:equip U:unequip A:armor X:drop ESC"));
+    let hint = format!(" {} ", t("ENTER:use/equip  TAB:equipped  X:drop  ESC:close"));
     terminal.print(bx + 2, hint_y, &hint, Color::DarkGray, bg);
 }
 
@@ -1001,12 +1046,12 @@ pub(crate) fn draw_character_sheet(
     }
 
     // Hint
-    let hint = format!(" {} ", t("ESC/Ctrl+I: close"));
+    let hint = format!(" {} ", t("ESC/C: close"));
     terminal.print(bx + 2, by + box_h - 1, &hint, Color::DarkGray, bg);
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  Vision list (Ctrl+V) — enemies currently in the field of view
+//  Vision list (V) — enemies currently in the field of view
 // ═══════════════════════════════════════════════════════════════════
 
 pub(crate) fn draw_vision_list(terminal: &mut Terminal, layout: &GameLayout, gs: &GameState) {
@@ -1061,6 +1106,6 @@ pub(crate) fn draw_vision_list(terminal: &mut Terminal, layout: &GameLayout, gs:
         }
     }
 
-    let hint = format!(" {} ", t("ESC/Ctrl+V: close"));
+    let hint = format!(" {} ", t("ESC/V: close"));
     terminal.print(bx + 2, by + box_h - 1, &hint, Color::DarkGray, bg);
 }

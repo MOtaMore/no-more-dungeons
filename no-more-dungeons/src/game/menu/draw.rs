@@ -97,7 +97,7 @@ fn draw_main_menu(terminal: &mut Terminal, menu: &MenuState) {
     }
 
     // ── Version ──
-    terminal.print(2, h - 2, "v0.4.1", DIM_FG, BG);
+    terminal.print(2, h - 2, "v0.4.3", DIM_FG, BG);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -218,15 +218,93 @@ fn draw_settings(terminal: &mut Terminal, settings: &SettingsScreen, config: &Co
         SettingsTab::Controls => draw_controls_tab(terminal, content_x, content_y, content_w),
         SettingsTab::Sound => draw_sound_tab(terminal, settings, config, content_x, content_y, content_w),
         SettingsTab::Language => draw_language_tab(terminal, settings, config, content_x, content_y, content_w),
+        SettingsTab::Textures => draw_textures_tab(terminal, settings, config, content_x, content_y, content_w),
     }
+}
+
+// ── Textures tab ──
+
+fn draw_textures_tab(
+    terminal: &mut Terminal,
+    settings: &SettingsScreen,
+    config: &Config,
+    x: u32,
+    y: u32,
+    _w: u32,
+) {
+    let mut cy = y + 1;
+
+    let hdr = t("Textures");
+    terminal.print(x, cy, &hdr, ACCENT, BG);
+    cy += 2;
+
+    let packs = crate::game::texturepack::list_packs();
+
+    // Row 0: the active pack.
+    let selected = settings.row == 0;
+    let row_fg = if selected { SELECTED_FG } else { NORMAL_FG };
+    let row_bg = if selected { SELECTED_BG } else { BG };
+    if selected {
+        terminal.fill(x - 1, cy, 56, 1, ' ', row_fg, row_bg);
+        terminal.set(x - 1, cy, Glyph::styled('>', row_fg, row_bg, STYLE_BOLD));
+    }
+
+    let label = t("Texture Pack");
+    terminal.print(x + 1, cy, &label, row_fg, row_bg);
+
+    let current = match &config.texture_pack {
+        None => t("Off (ASCII)"),
+        Some(name) => name.clone(),
+    };
+    let shown = i18n::fit(&current, 20);
+    terminal.print(x + 22, cy, "<", DIM_FG, row_bg);
+    terminal.print(x + 24, cy, &format!("{:^20}", shown), VALUE_FG, row_bg);
+    terminal.print(x + 45, cy, ">", DIM_FG, row_bg);
+    cy += 2;
+
+    // The list of what's installed, with the active entry marked.
+    let off_marker = if config.texture_pack.is_none() { '>' } else { ' ' };
+    let off_fg = if config.texture_pack.is_none() { VALUE_FG } else { DIM_FG };
+    terminal.print(x + 1, cy, &format!("{} {}", off_marker, t("Off (ASCII)")), off_fg, BG);
+    cy += 1;
+
+    for name in packs.iter().take(8) {
+        let is_current = config.texture_pack.as_deref() == Some(name.as_str());
+        let marker = if is_current { '>' } else { ' ' };
+        let fg = if is_current { VALUE_FG } else { DIM_FG };
+        terminal.print(x + 1, cy, &format!("{} {}", marker, i18n::fit(name, 34)), fg, BG);
+        cy += 1;
+    }
+    cy += 1;
+
+    if packs.is_empty() {
+        let empty = t("No packs installed.");
+        terminal.print(x + 1, cy, &empty, DIM_FG, BG);
+        cy += 1;
+        let hint = t("Drop a pack folder into `texturepacks/`");
+        terminal.print(x + 1, cy, &hint, DIM_FG, BG);
+        cy += 1;
+        let hint2 = t("next to the game executable.");
+        terminal.print(x + 1, cy, &hint2, DIM_FG, BG);
+        cy += 2;
+    }
+
+    let note = t("Each pack folder needs a pack.txt describing its");
+    terminal.print(x + 1, cy, &note, DIM_FG, BG);
+    cy += 1;
+    let note2 = t("tile size and sprite order. See TEXTURE_PACKS.md.");
+    terminal.print(x + 1, cy, &note2, DIM_FG, BG);
 }
 
 fn draw_tab_bar(terminal: &mut Terminal, active: SettingsTab, y: u32) {
     let w = terminal.width();
     let tabs = SettingsTab::ALL;
-    let tab_w = 20u32;
+    // Fit the bar to the terminal rather than assuming it: at five tabs a
+    // fixed 20-cell width overflows an 80-column window and the centring
+    // subtraction below would underflow.
+    let tab_w = (w.saturating_sub(2) / tabs.len() as u32).clamp(8, 20);
     let total_w = tab_w * tabs.len() as u32;
-    let start_x = (w - total_w) / 2;
+    let start_x = w.saturating_sub(total_w) / 2;
 
     for (i, tab) in tabs.iter().enumerate() {
         let x = start_x + i as u32 * tab_w;
@@ -416,46 +494,48 @@ fn draw_controls_tab(terminal: &mut Terminal, x: u32, y: u32, _w: u32) {
     terminal.print(x, cy, &hdr, ACCENT, BG);
     cy += 2;
 
-    let kb_hdr = t("Keyboard");
-    terminal.print(x, cy, &kb_hdr, ACCENT, BG);
+    // Keyboard and gamepad share one table — a generic gamepad (4 face
+    // buttons, 2 bumpers, 2 triggers, Select/Start, D-pad, both sticks) maps
+    // onto every one of these bindings, so there's no separate "gamepad
+    // isn't supported here" case to call out anymore.
+    let kx = x + 36;
+    let gx = x + 56;
+    terminal.print(kx, cy, &t("Keyboard"), ACCENT, BG);
+    terminal.print(gx, cy, &t("Gamepad"), ACCENT, BG);
     cy += 2;
 
-    let bindings: &[(&str, &str)] = &[
-        ("Move", "W A S D / Arrows"),
-        ("Wait turn", ". / Space"),
-        ("Interact", "E"),
-        ("Melee grid attack", "Ctrl+E"),
-        ("Ranged targeting", "F"),
-        ("Inventory", "I"),
-        ("Character sheet", "Ctrl+I"),
-        ("Visible Enemies", "Ctrl+V"),
-        ("Save game", "Ctrl+S"),
-        ("Controls guide", "Ctrl+G"),
-        ("Descend stairs", "Shift+ <  (>)"),
-        ("Tab / cycle target", "TAB"),
-        ("Confirm", "Enter"),
-        ("Cancel / back", "Escape"),
-        ("Scroll messages", "PgUp / PgDn"),
+    // (label, keyboard keys, gamepad button) — kept in lockstep with
+    // `draw::draw_controls_guide` and `input::gamepad::button_to_key`.
+    let bindings: &[(&str, &str, &str)] = &[
+        ("Move", "W A S D / Arrows", "D-Pad / Sticks"),
+        ("Wait turn", ". / Space", "-"),
+        ("Interact / Descend stairs", "E", "X"),
+        ("Attack (melee or ranged)", "F", "A"),
+        ("Weapon special ability", "Q", "LB"),
+        ("Inventory", "I", "RB"),
+        ("Character sheet", "C", "RT"),
+        ("Visible Enemies", "V", "Select/Back"),
+        ("Controls guide", "G", "Start"),
+        ("Save game", "Ctrl+S", "-"),
+        ("Cycle target / switch panel", "TAB", "LT"),
+        ("Confirm", "Enter", "Y"),
+        ("Cancel / back", "Escape", "B"),
+        ("Scroll messages", "PgUp / PgDn", "-"),
     ];
 
-    for (label, keys) in bindings {
+    for (label, keys, pad) in bindings {
         let label = i18n::fit(&t(label), 34);
         terminal.print(x + 1, cy, &label, NORMAL_FG, BG);
-        // Right-align the key display
-        terminal.print(x + 36, cy, keys, KEY_FG, BG);
+        terminal.print(kx, cy, keys, KEY_FG, BG);
+        terminal.print(gx, cy, pad, KEY_FG, BG);
         cy += 1;
     }
 
     cy += 2;
     let note = t("Controls are not configurable in this version.");
     terminal.print(x + 1, cy, &note, DIM_FG, BG);
-
-    cy += 2;
-
-    let gp_hdr = t("Gamepad");
-    terminal.print(x, cy, &gp_hdr, ACCENT, BG);
-    cy += 2;
-    let gp_note = t("Not available in this build.");
+    cy += 1;
+    let gp_note = t("Gamepad face buttons shown by position (A=South/B=East/X=West/Y=North).");
     terminal.print(x + 1, cy, &gp_note, DIM_FG, BG);
 }
 

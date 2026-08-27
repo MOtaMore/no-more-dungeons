@@ -32,6 +32,12 @@ pub struct Config {
     // ── Language ──
     #[serde(default)]
     pub language: Language,
+
+    // ── Textures ──
+    /// Folder name of the active texture pack under `texturepacks/`, or
+    /// `None` for the built-in ASCII look.
+    #[serde(default)]
+    pub texture_pack: Option<String>,
 }
 
 fn default_crt_type() -> u8 { 0 }
@@ -51,6 +57,7 @@ impl Default for Config {
             sfx_volume: 80,
             ambient_volume: 60,
             language: Language::En,
+            texture_pack: None,
         }
     }
 }

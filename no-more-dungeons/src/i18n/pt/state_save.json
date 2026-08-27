@@ -12,6 +12,7 @@
   "{name} shattered beyond repair!": "{name} se espatifou sem conserto!",
   "{name} has broken!": "{name} quebrou!",
   "Arrow loaded! ({loaded}/3 ready)": "Flecha carregada! ({loaded}/3 prontas)",
+  "Your stealth fades. Enemies can sense you again.": "Sua furtividade desaparece. Os inimigos podem sentir você de novo.",
   "Failed to create saves dir: {err}": "Falha ao criar a pasta de jogos salvos: {err}",
   "Serialize error: {err}": "Erro de serialização: {err}",
   "Write error: {err}": "Erro de escrita: {err}",
@@ -24,5 +25,6 @@
   "Failed to read from localStorage": "Falha ao ler do armazenamento local",
   "The Royal Sewer": "O Esgoto Real",
   "The Putrid Mines": "As Minas Pútridas",
-  "The Necro Limbo": "O Limbo Necro"
+  "The Necro Limbo": "O Limbo Necro",
+  "Press G for the controls guide.": "Pressione G para o guia de controles."
 }

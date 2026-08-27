@@ -1,10 +1,16 @@
 # No More Dungeons — Documentation
 
 Technical reference documentation for the codebase, written directly from reading
-the current source (not from any pre-existing `.md` file at the repo root, which
-predates and in places contradicts what's actually implemented — see the warning
-banner on `MAP_FORMAT.md`). Ignore the sibling `legacy/` directory; it's an old,
+the current source. Ignore the sibling `legacy/` directory; it's an old,
 unrelated version of the project.
+
+> **2026-08-27:** the dormant hand-authored PNG/JSON map pipeline this set of
+> docs used to describe as "dead but present" (`game/map/{procgen,loader,
+> definition}.rs`, and the root-level `MAP_FORMAT.md` that documented its
+> format) has been deleted outright — see
+> [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md). `MAP_AND_DUNGEON.md` below is kept
+> as-is for historical reference; treat its §4/§5 material on that pipeline as
+> describing code that no longer exists.
 
 Start here if you're new to this codebase:
 

@@ -14,45 +14,54 @@ use super::rng::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PotionKind {
-    Healing,    // Restores HP
-    Strength,   // +1 STR for N turns
-    Speed,      // +1 DEX for N turns
-    Luck,       // +1 LCK for N turns
-    Poison,     // Deals damage over time
-    Weakness,   // -1 STR for N turns
-    Blindness,  // Reduces FOV for N turns
-    Decay,      // Damages a random equipment piece
+    Healing,       // Restores HP
+    Strength,      // +1 STR for N turns
+    Speed,         // +1 DEX for N turns
+    Luck,          // +1 LCK for N turns
+    Poison,        // Deals damage over time
+    Weakness,      // -1 STR for N turns
+    Blindness,     // Reduces FOV for N turns
+    Decay,         // Damages a random equipment piece
+    Invisibility,  // Grants Lesser Noise (stealth) for 5 turns
 }
 
 impl PotionKind {
-    pub const ALL: [PotionKind; 8] = [
+    pub const ALL: [PotionKind; 9] = [
         PotionKind::Healing, PotionKind::Strength, PotionKind::Speed,
         PotionKind::Luck, PotionKind::Poison, PotionKind::Weakness,
-        PotionKind::Blindness, PotionKind::Decay,
+        PotionKind::Blindness, PotionKind::Decay, PotionKind::Invisibility,
     ];
 
     pub fn is_positive(&self) -> bool {
         matches!(self, PotionKind::Healing | PotionKind::Strength
-                     | PotionKind::Speed | PotionKind::Luck)
+                     | PotionKind::Speed | PotionKind::Luck
+                     | PotionKind::Invisibility)
     }
 
     /// Revealed name (shown after identification).
     pub fn name(&self) -> &'static str {
         match self {
-            PotionKind::Healing   => "Potion of Healing",
-            PotionKind::Strength  => "Potion of Strength",
-            PotionKind::Speed     => "Potion of Speed",
-            PotionKind::Luck      => "Potion of Luck",
-            PotionKind::Poison    => "Potion of Poison",
-            PotionKind::Weakness  => "Potion of Weakness",
-            PotionKind::Blindness => "Potion of Blindness",
-            PotionKind::Decay     => "Potion of Decay",
+            PotionKind::Healing      => "Potion of Healing",
+            PotionKind::Strength     => "Potion of Strength",
+            PotionKind::Speed        => "Potion of Speed",
+            PotionKind::Luck         => "Potion of Luck",
+            PotionKind::Poison       => "Potion of Poison",
+            PotionKind::Weakness     => "Potion of Weakness",
+            PotionKind::Blindness    => "Potion of Blindness",
+            PotionKind::Decay        => "Potion of Decay",
+            PotionKind::Invisibility => "Potion of Invisibility",
         }
     }
 
     /// Glyph displayed for all potions.
     pub fn glyph(&self) -> char { '!' }
 }
+
+/// Turns of "Lesser Noise" (reduced enemy detection range) granted by each
+/// stealth-granting consumable. The potion is a short burst; the scroll (see
+/// `ScrollKind::Stealth`) lasts substantially longer.
+pub const INVISIBILITY_POTION_TURNS: u32 = 5;
+pub const STEALTH_SCROLL_TURNS: u32 = 12;
 
 // ══════════════════════════════════════════════════════
 //  Scroll kinds
@@ -66,12 +75,14 @@ pub enum ScrollKind {
     MagicMap,   // Reveal entire floor
     Lightning,  // Single target damage
     Enchant,    // +1 stat to held weapon
+    Stealth,    // Grants Lesser Noise (stealth) for 12 turns
 }
 
 impl ScrollKind {
-    pub const ALL: [ScrollKind; 6] = [
+    pub const ALL: [ScrollKind; 7] = [
         ScrollKind::Identify, ScrollKind::Fireball, ScrollKind::Teleport,
         ScrollKind::MagicMap, ScrollKind::Lightning, ScrollKind::Enchant,
+        ScrollKind::Stealth,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -82,6 +93,7 @@ impl ScrollKind {
             ScrollKind::MagicMap  => "Scroll of Magic Map",
             ScrollKind::Lightning => "Scroll of Lightning",
             ScrollKind::Enchant   => "Scroll of Enchant",
+            ScrollKind::Stealth   => "Scroll of Stealth",
         }
     }
 
@@ -95,6 +107,7 @@ impl ScrollKind {
             ScrollKind::MagicMap  => Color::Green,
             ScrollKind::Lightning => Color::Yellow,
             ScrollKind::Enchant   => Color::Magenta,
+            ScrollKind::Stealth   => Color::DarkCyan,
         }
     }
 }
@@ -103,70 +116,87 @@ impl ScrollKind {
 //  Disguise colors — shuffled per run
 // ══════════════════════════════════════════════════════
 
-/// The 8 color disguises for potions (randomised assignment each run).
-const DISGUISE_NAMES: [&str; 8] = [
-    "Red", "Blue", "Green", "Yellow", "Purple", "Orange", "White", "Black",
+/// The color disguises for potions (randomised assignment each run). Kept in
+/// lockstep with `PotionKind::ALL` (one disguise per potion kind).
+const DISGUISE_NAMES: [&str; 9] = [
+    "Red", "Blue", "Green", "Yellow", "Purple", "Orange", "White", "Black", "Cyan",
 ];
 
-const DISGUISE_COLORS: [Color; 8] = [
+const DISGUISE_COLORS: [Color; 9] = [
     Color::Red, Color::Blue, Color::Green, Color::Yellow,
-    Color::Magenta, Color::DarkYellow, Color::White, Color::DarkGray,
+    Color::Magenta, Color::DarkYellow, Color::White, Color::DarkGray, Color::Cyan,
 ];
 
 /// Per-run potion colour assignments + identification state.
+///
+/// `mapping`/`identified` are `Vec`s rather than fixed-size arrays
+/// specifically so that a save file written before a new `PotionKind` was
+/// added (i.e. shorter than today's `PotionKind::ALL`) still deserializes —
+/// a fixed-size array would hard-fail on the length mismatch. Any index
+/// beyond what an old save has degrades gracefully (see `display_name`)
+/// instead of panicking or refusing to load.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PotionDisguise {
     /// Maps PotionKind index → disguise index.
-    mapping: [usize; 8],
+    mapping: Vec<usize>,
     /// Which potion kinds have been identified this run.
-    identified: [bool; 8],
+    identified: Vec<bool>,
 }
 
 impl PotionDisguise {
     /// Create a new random disguise mapping.
     pub fn new(rng: &mut Rng) -> Self {
-        let mut indices: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+        let mut indices: Vec<usize> = (0..DISGUISE_NAMES.len()).collect();
         rng.shuffle(&mut indices);
         Self {
             mapping: indices,
-            identified: [false; 8],
+            identified: vec![false; PotionKind::ALL.len()],
         }
     }
 
     /// Display name for a potion: disguised colour if not identified, real name if identified.
     pub fn display_name(&self, kind: PotionKind) -> String {
         let idx = kind as usize;
-        if self.identified[idx] {
+        if self.identified.get(idx).copied().unwrap_or(false) {
             t(kind.name())
-        } else {
-            let disguise = self.mapping[idx];
+        } else if let Some(&disguise) = self.mapping.get(idx) {
             tf("{color} Potion", &[("color", &t(DISGUISE_NAMES[disguise]))])
+        } else {
+            // A potion kind added after this (old) save's mapping was
+            // generated — no disguise was ever assigned to it.
+            t("Unlabeled Potion")
         }
     }
 
     /// Display color for a potion.
     pub fn display_color(&self, kind: PotionKind) -> Color {
         let idx = kind as usize;
-        if self.identified[idx] {
+        if self.identified.get(idx).copied().unwrap_or(false) {
             if kind.is_positive() { Color::Green } else { Color::Red }
+        } else if let Some(&disguise) = self.mapping.get(idx) {
+            DISGUISE_COLORS[disguise]
         } else {
-            DISGUISE_COLORS[self.mapping[idx]]
+            Color::Gray
         }
     }
 
     /// Mark a potion kind as identified.
     pub fn identify(&mut self, kind: PotionKind) {
-        self.identified[kind as usize] = true;
+        let idx = kind as usize;
+        if self.identified.len() <= idx {
+            self.identified.resize(idx + 1, false);
+        }
+        self.identified[idx] = true;
     }
 
     /// Whether a potion kind has been identified.
     pub fn is_identified(&self, kind: PotionKind) -> bool {
-        self.identified[kind as usize]
+        self.identified.get(kind as usize).copied().unwrap_or(false)
     }
 
     /// Identify all potions (e.g. from a scroll).
     pub fn identify_all(&mut self) {
-        self.identified = [true; 8];
+        self.identified = vec![true; PotionKind::ALL.len()];
     }
 }
 
@@ -225,7 +255,9 @@ pub fn random_potion(rng: &mut Rng, depth: i32) -> PotionKind {
         PotionKind::Speed
     } else if roll < 65 {
         PotionKind::Luck
-    } else if roll < 65 + poison_weight {
+    } else if roll < 75 {
+        PotionKind::Invisibility
+    } else if roll < 75 + poison_weight {
         // Negative potions grouped together.
         let neg = rng.range(0, 3);
         match neg {

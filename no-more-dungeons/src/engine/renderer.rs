@@ -1,8 +1,11 @@
 use super::font;
+use super::metrics;
 use super::terminal::Terminal;
+use super::texture::TexturePack;
 
-/// Re-export cell dimensions from the font module.
-pub use font::{CELL_W, CELL_H};
+/// Re-export the live cell metrics. These are functions rather than constants
+/// because a texture pack replaces the font's cell size with its own.
+pub use super::metrics::{cell_h, cell_w};
 
 /// Parameters controlling the CRT post-processing effect.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +24,48 @@ impl Default for CrtParams {
     fn default() -> Self {
         Self { crt_type: 0, vignette: 50, intensity: 50, curvature: 50 }
     }
+}
+
+/// Write one `scale`×`scale` block of a single colour, bounds-checked.
+#[inline]
+fn put_block(pixels: &mut [u32], len: u32, pw: u32, px: u32, py: u32, scale: u32, color: u32) {
+    for sy in 0..scale {
+        let row = (py + sy) * pw;
+        for sx in 0..scale {
+            let i = row + px + sx;
+            if i < len {
+                pixels[i as usize] = color;
+            }
+        }
+    }
+}
+
+/// Darken an opaque colour toward black. `amount` 0 leaves it untouched,
+/// 255 makes it black — the sprite-side equivalent of `Color::darken`.
+#[inline]
+fn darken(c: u32, amount: u8) -> u32 {
+    let keep = 255 - amount as u32;
+    let r = (((c >> 16) & 0xff) * keep) / 255;
+    let g = (((c >> 8) & 0xff) * keep) / 255;
+    let b = ((c & 0xff) * keep) / 255;
+    (r << 16) | (g << 8) | b
+}
+
+/// Alpha-blend a `0xAARRGGBB` source over an opaque `0x00RRGGBB` destination.
+#[inline]
+fn blend(src: u32, dst: u32) -> u32 {
+    let a = (src >> 24) & 0xff;
+    let inv = 255 - a;
+    let sr = (src >> 16) & 0xff;
+    let sg = (src >> 8) & 0xff;
+    let sb = src & 0xff;
+    let dr = (dst >> 16) & 0xff;
+    let dg = (dst >> 8) & 0xff;
+    let db = dst & 0xff;
+    let r = (sr * a + dr * inv) / 255;
+    let g = (sg * a + dg * inv) / 255;
+    let b = (sb * a + db * inv) / 255;
+    (r << 16) | (g << 8) | b
 }
 
 /// Renderer that converts a Terminal grid into a pixel framebuffer.
@@ -46,14 +91,17 @@ pub struct Renderer {
     crt_barrel_enabled: bool,
     /// Cached CRT params so we only rebuild LUT when settings change.
     crt_cached_params: CrtParams,
+    /// Active texture pack, if any. When absent every cell renders through
+    /// the bitmap font, which is the original ASCII look.
+    pack: Option<TexturePack>,
 }
 
 impl Renderer {
     /// Create a renderer for a grid of `grid_w` × `grid_h` cells at given scale.
     pub fn new(grid_w: u32, grid_h: u32, scale: u32) -> Self {
         let scale = scale.max(1);
-        let pw = grid_w * CELL_W * scale;
-        let ph = grid_h * CELL_H * scale;
+        let pw = grid_w * cell_w() * scale;
+        let ph = grid_h * cell_h() * scale;
         let mut r = Self {
             pixels: vec![0; (pw * ph) as usize],
             pixel_width: pw,
@@ -65,6 +113,7 @@ impl Renderer {
             crt_chroma_shift: 2,
             crt_barrel_enabled: true,
             crt_cached_params: CrtParams::default(),
+            pack: None,
         };
         r.rebuild_crt_lut(CrtParams::default());
         r
@@ -72,11 +121,32 @@ impl Renderer {
 
     /// Resize for a new grid dimension (preserves scale).
     pub fn resize(&mut self, grid_w: u32, grid_h: u32) {
-        self.pixel_width = grid_w * CELL_W * self.scale;
-        self.pixel_height = grid_h * CELL_H * self.scale;
+        self.pixel_width = grid_w * cell_w() * self.scale;
+        self.pixel_height = grid_h * cell_h() * self.scale;
         self.pixels
             .resize((self.pixel_width * self.pixel_height) as usize, 0);
         self.rebuild_crt_lut(self.crt_cached_params);
+    }
+
+    /// Swap the active texture pack. Passing `None` returns the game to the
+    /// bitmap-font (ASCII) look. The cell metrics follow the pack's tile
+    /// size, so the window regrids itself on the next poll.
+    pub fn set_pack(&mut self, pack: Option<TexturePack>) {
+        match &pack {
+            Some(p) => metrics::set_cell_size(p.tile_w, p.tile_h),
+            None => metrics::reset_cell_size(),
+        }
+        self.pack = pack;
+    }
+
+    /// Change the integer zoom. The framebuffer follows on the next resize.
+    pub fn set_scale(&mut self, scale: u32) {
+        self.scale = scale.max(1);
+    }
+
+    /// Name of the active pack, if one is loaded.
+    pub fn pack_name(&self) -> Option<&str> {
+        self.pack.as_ref().map(|p| p.name.as_str())
     }
 
     pub fn pixels(&self) -> &[u32] {
@@ -96,13 +166,24 @@ impl Renderer {
     }
 
     /// Render the terminal grid to the pixel framebuffer.
+    ///
+    /// Each cell is painted with its background first, then either a texture
+    /// pack sprite (when the cell carries a sprite id the active pack draws)
+    /// or the bitmap font glyph. Any cell the pack doesn't cover silently
+    /// falls back to the font, which is what lets a partial pack ship.
     pub fn render(&mut self, terminal: &Terminal) {
         let gw = terminal.width();
         let cells = terminal.cells();
         let pw = self.pixel_width;
         let ph = self.pixel_height;
         let scale = self.scale;
-        let len = self.pixels.len() as u32;
+        let cw = cell_w();
+        let chh = cell_h();
+        // Disjoint field borrows: the sprite table is read while the
+        // framebuffer is written.
+        let pixels = &mut self.pixels;
+        let pack = self.pack.as_ref();
+        let len = pixels.len() as u32;
 
         for (idx, cell) in cells.iter().enumerate() {
             let cx = (idx as u32) % gw;
@@ -112,67 +193,62 @@ impl Renderer {
             let fg = fg_color.to_u32();
             let bg = bg_color.to_u32();
 
-            let base_px = cx * CELL_W * scale;
-            let base_py = cy * CELL_H * scale;
+            let base_px = cx * cw * scale;
+            let base_py = cy * chh * scale;
 
             // Skip cells that would overflow the pixel buffer.
-            if base_px + CELL_W * scale > pw || base_py + CELL_H * scale > ph {
+            if base_px + cw * scale > pw || base_py + chh * scale > ph {
                 continue;
             }
 
-            // Get the glyph bitmap (variable width, CELL_H rows)
-            if let Some((glyph_width, bitmap)) = font::glyph_bitmap(cell.ch) {
-                let glyph_width = glyph_width.min(CELL_W);  // Clamp to cell width
+            // ── Background ──
+            for gy in 0..chh {
+                for gx in 0..cw {
+                    put_block(pixels, len, pw, base_px + gx * scale, base_py + gy * scale, scale, bg);
+                }
+            }
 
-                for gy in 0..CELL_H {
-                    let row = bitmap[gy as usize];
-                    for gx in 0..glyph_width {
-                        let bit = (row >> gx) & 1;
-                        let color = if bit != 0 { fg } else { bg };
-
-                        for sy in 0..scale {
-                            let py = base_py + gy * scale + sy;
-                            let row_offset = py * pw;
-                            for sx in 0..scale {
-                                let px = base_px + gx * scale + sx;
-                                let i = row_offset + px;
-                                if i < len {
-                                    self.pixels[i as usize] = color;
-                                }
-                            }
+            // ── Texture pack sprite ──
+            if let Some(sprite) = pack.and_then(|p| p.get(cell.sprite)) {
+                // A pack's tile size is the cell size, so this is a 1:1 copy
+                // scaled by the integer `scale` factor — no resampling.
+                for gy in 0..chh {
+                    let src_row = (gy * cw) as usize;
+                    for gx in 0..cw {
+                        let src = sprite.pixels[src_row + gx as usize];
+                        let a = (src >> 24) & 0xff;
+                        if a == 0 {
+                            continue; // fully transparent: leave the background
                         }
-                    }
-
-                    // Fill the rest of the cell with background
-                    for gx in glyph_width..CELL_W {
-                        for sy in 0..scale {
-                            let py = base_py + gy * scale + sy;
-                            let row_offset = py * pw;
-                            for sx in 0..scale {
-                                let px = base_px + gx * scale + sx;
-                                let i = row_offset + px;
-                                if i < len {
-                                    self.pixels[i as usize] = bg;
-                                }
-                            }
-                        }
+                        let lit = if a == 255 { src & 0x00ff_ffff } else { blend(src, bg) };
+                        let color = if cell.shade == 0 { lit } else { darken(lit, cell.shade) };
+                        put_block(pixels, len, pw, base_px + gx * scale, base_py + gy * scale, scale, color);
                     }
                 }
-            } else {
-                // Glyph not found, fill cell with background
-                for gy in 0..CELL_H {
-                    for gx in 0..CELL_W {
-                        for sy in 0..scale {
-                            let py = base_py + gy * scale + sy;
-                            let row_offset = py * pw;
-                            for sx in 0..scale {
-                                let px = base_px + gx * scale + sx;
-                                let i = row_offset + px;
-                                if i < len {
-                                    self.pixels[i as usize] = bg;
-                                }
-                            }
+                continue;
+            }
+
+            // ── Bitmap font fallback ──
+            // Centred when the cell is larger than the font's glyph box,
+            // which happens whenever a pack with big tiles is active.
+            if let Some((glyph_width, bitmap)) = font::glyph_bitmap(cell.ch) {
+                let off_x = cw.saturating_sub(font::CELL_W) / 2;
+                let off_y = chh.saturating_sub(font::CELL_H) / 2;
+                let draw_w = glyph_width.min(cw.saturating_sub(off_x));
+                let draw_h = font::CELL_H.min(chh.saturating_sub(off_y));
+
+                for gy in 0..draw_h {
+                    let row = bitmap[gy as usize];
+                    for gx in 0..draw_w {
+                        if (row >> gx) & 1 == 0 {
+                            continue; // background already painted
                         }
+                        put_block(
+                            pixels, len, pw,
+                            base_px + (off_x + gx) * scale,
+                            base_py + (off_y + gy) * scale,
+                            scale, fg,
+                        );
                     }
                 }
             }

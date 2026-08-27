@@ -20,10 +20,8 @@
   "Cannot upgrade this item.": "No se puede mejorar este objeto.",
   "Need {gold}g for upgrade.": "Necesitas {gold}g para la mejora.",
   "Upgraded to {item}! (-{gold}g)": "¡Mejorado a {item}! (-{gold}g)",
-
   "Chest": "Cofre",
   "Imp": "Diablillo",
-
   "Rat": "Rata",
   "Centipede": "Ciempiés",
   "Slime": "Limo",
@@ -48,7 +46,6 @@
   "Hobgoblin King": "Rey Hobgoblin",
   "The Cursed Necromancer": "El Nigromante Maldito",
   "Rat Queen": "Reina Rata",
-
   "The Hobgoblin King hurls debris!": "¡El Rey Hobgoblin arroja escombros!",
   "The Cursed Necromancer casts dark magic for {dmg} damage!": "¡El Nigromante Maldito lanza magia oscura y causa {dmg} de daño!",
   "The Rat King summons {count} rats!": "¡El Rey Rata invoca a {count} ratas!",
@@ -68,18 +65,15 @@
   "Debris crashes on you for {dmg} damage!": "¡Los escombros caen sobre ti por {dmg} de daño!",
   "Debris crushes {target}! (+{gold}g)": "¡Los escombros aplastan a {target}! (+{gold}g)",
   "Debris hits {target} for {dmg} dmg! ({hp}/{max_hp})": "¡Los escombros golpean a {target} por {dmg} de daño! ({hp}/{max_hp})",
-
   "In the Main Menu": "En el Menú Principal",
   "{zone} — Floor {depth}": "{zone} — Piso {depth}",
   "Level {level} · HP: {hp}/{max_hp}": "Nivel {level} · PV: {hp}/{max_hp}",
   "Game Over": "Fin del Juego",
   "Reached Floor {depth}": "Llegó al Piso {depth}",
   "Join the Discord": "Únete al Discord",
-
   "Melee": "Cuerpo a cuerpo",
   "Ranged": "A distancia",
   "Magic": "Magia",
   "Range: {range}": "Alcance: {range}",
-
   "A powerful presence awaits...": "Una presencia poderosa aguarda..."
 }

@@ -7,6 +7,15 @@ use crate::game::i18n::{t, tf};
 use crate::game::spawn;
 use crate::game::state::GameState;
 
+/// Normal enemy-vs-player detection range (Chebyshev-ish, actually
+/// Manhattan `|dx|+|dy|` as computed at each call site): beyond this,
+/// non-boss enemies don't act at all this turn.
+const NORMAL_AGGRO_RANGE: u32 = 8;
+/// Detection range while the player has active stealth ("Lesser Noise",
+/// see `GameState::stealth_turns`). Enemies effectively need to almost
+/// stumble onto the player to react.
+const STEALTH_AGGRO_RANGE: u32 = 2;
+
 fn play_entity_sfx(entity: &Entity, audio: &mut Option<AudioEngine>) {
     if let EntityKind::Enemy(ref e) = entity.kind {
         if let Some(mk) = e.monster_kind {
@@ -23,9 +32,15 @@ pub(crate) fn enemy_turn(
     audio: &mut Option<AudioEngine>,
 ) {
     gs.tick_crossbow_loading();
+    gs.tick_stealth();
     let total_def = gs.inventory.total_defense(character.subclass);
     let entity_count = gs.entities.len();
     let player_dex = character.stats.dexterity as i32;
+    // "Lesser Noise": while stealthed, regular enemies only react within a
+    // much shorter range. Bosses (`is_boss`) already ignore this range gate
+    // entirely, so stealth never affects them — intentional, matches the
+    // flavor of a boss always sensing the player regardless.
+    let aggro_range = if gs.stealth_turns > 0 { STEALTH_AGGRO_RANGE } else { NORMAL_AGGRO_RANGE };
 
     tick_debris(gs, character, audio);
 
@@ -47,7 +62,7 @@ pub(crate) fn enemy_turn(
         let dist = ((ex - gs.player_x).abs() + (ey - gs.player_y).abs()) as u32;
 
         let is_boss = mk.as_ref().is_some_and(|m| m.is_boss());
-        if dist > 8 && !is_boss { continue; }
+        if dist > aggro_range && !is_boss { continue; }
 
         if character.talent == Some(Talent::AnimalFriend) {
             if mk.as_ref().is_some_and(|m| m.is_animal()) && gs.rng.range(0, 1) == 0 {

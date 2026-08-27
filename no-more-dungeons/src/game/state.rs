@@ -27,7 +27,7 @@ pub enum GameMode {
     Normal,
     /// Ranged/magic targeting mode.
     Targeting,
-    /// Melee attack grid selection (Ctrl+E).
+    /// Melee attack grid selection (F, melee weapon).
     MeleeGrid,
     /// Special directional attack for Knight (line strike with Q).
     SpecialMeleeGrid,
@@ -51,11 +51,11 @@ pub enum GameMode {
     Dead,
     /// "Are you sure you want to quit?" confirmation dialog.
     ConfirmQuit,
-    /// Full-screen controls guide overlay (Ctrl+G).
+    /// Full-screen controls guide overlay (G).
     ControlsGuide,
-    /// Character sheet overlay (Ctrl+I).
+    /// Character sheet overlay (C).
     CharacterSheet,
-    /// List of enemies currently in the player's field of view (Ctrl+V).
+    /// List of enemies currently in the player's field of view (V).
     VisionList,
 }
 
@@ -135,6 +135,12 @@ pub struct GameState {
     // Boss mechanics
     pub debris_warnings: Vec<(i32, i32, u8)>,
 
+    /// Turns remaining of "Lesser Noise" (stealth): while > 0, regular
+    /// enemies only notice/react to the player within a much shorter range
+    /// (see `ai::AGGRO_RANGE`/`STEALTH_AGGRO_RANGE`). Bosses ignore this
+    /// entirely, same as they already ignore the normal aggro range.
+    pub stealth_turns: u32,
+
     // Rendering
     pub animations: AnimationQueue,
     pub glyphs: Vec<Glyph>,
@@ -145,6 +151,14 @@ pub struct GameState {
     // UI cursors / state
     pub targeting: TargetingState,
     pub inv_cursor: usize,
+    /// Which half of the inventory screen has the cursor:
+    /// 0 = backpack, 1 = equipped. Switched with Tab, or by W/S flowing
+    /// past the end of either list.
+    pub inv_panel: u8,
+    /// Cursor within the equipped panel: 0 = main hand, 1–4 = armor slots.
+    pub inv_equip_cursor: usize,
+    /// How many lines the message log is scrolled back, 0 = newest.
+    pub log_scroll: usize,
     pub dialogue_entity: Option<usize>,
     pub chest_entity: Option<usize>,
     pub chest_cursor: usize,
@@ -245,14 +259,18 @@ impl GameState {
                     ("floor", &floor.to_string()),
                     ("zone", &t(DungeonZone::from_floor(floor).name())),
                 ]), Color::DarkYellow),
-                (t("Ctrl+G for controls guide."), Color::Gray),
+                (t("Press G for the controls guide."), Color::Gray),
             ],
             debris_warnings: Vec::new(),
+            stealth_turns: 0,
             animations: AnimationQueue::new(),
             glyphs,
             mode: GameMode::Normal,
             targeting: TargetingState::new(player_x, player_y),
             inv_cursor: 0,
+            inv_panel: 0,
+            inv_equip_cursor: 0,
+            log_scroll: 0,
             dialogue_entity: None,
             chest_entity: None,
             chest_cursor: 0,
@@ -313,11 +331,15 @@ impl GameState {
             bounty_required: save.bounty_required,
             messages,
             debris_warnings: save.debris_warnings,
+            stealth_turns: save.stealth_turns,
             animations: AnimationQueue::new(),
             glyphs,
             mode: GameMode::Normal,
             targeting: TargetingState::new(px, py),
             inv_cursor: 0,
+            inv_panel: 0,
+            inv_equip_cursor: 0,
+            log_scroll: 0,
             dialogue_entity: None,
             chest_entity: None,
             chest_cursor: 0,
@@ -372,6 +394,7 @@ impl GameState {
             xp: self.xp,
             xp_next: self.xp_next,
             debris_warnings: self.debris_warnings.clone(),
+            stealth_turns: self.stealth_turns,
         }
     }
 
@@ -555,6 +578,17 @@ impl GameState {
                     tf("Arrow loaded! ({loaded}/3 ready)", &[("loaded", &self.crossbow_arrows_loaded.to_string())]),
                     Color::DarkYellow,
                 ));
+            }
+        }
+    }
+
+    /// Tick down the stealth ("Lesser Noise") status each turn. Call once
+    /// per enemy turn, same as `tick_crossbow_loading`.
+    pub fn tick_stealth(&mut self) {
+        if self.stealth_turns > 0 {
+            self.stealth_turns -= 1;
+            if self.stealth_turns == 0 {
+                self.messages.push((t("Your stealth fades. Enemies can sense you again."), Color::Gray));
             }
         }
     }

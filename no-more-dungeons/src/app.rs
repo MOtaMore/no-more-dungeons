@@ -42,6 +42,8 @@ use crate::game::state::{GameMode, GameState};
 use crate::game::targeting::draw_targeting_overlay;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::input::Event;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::input::GamepadInput;
 use crate::input::Key;
 
 // ── Default window grid size ──
@@ -50,10 +52,121 @@ pub(crate) const DEFAULT_GRID_H: u32 = 36;
 pub(crate) const SCALE: u32 = 2;
 
 
+/// Rows in the inventory's "equipped" panel: main hand plus four armor slots.
+const EQUIP_SLOTS: usize = 5;
+
 /// Adjust cursor after removing an element from a Vec.
 fn clamp_cursor(cursor: &mut usize, len: usize) {
     if *cursor > 0 && *cursor >= len {
         *cursor = len.saturating_sub(1);
+    }
+}
+
+/// Unequip whatever the equipped-panel cursor is on. Row 0 is the main hand,
+/// rows 1–4 are the armor slots — the same order they're drawn in.
+fn unequip_selected(gs: &mut GameState) {
+    if gs.inv_equip_cursor == 0 {
+        if gs.inventory.main_hand.is_some() {
+            if gs.inventory.unequip_main() {
+                gs.messages.push((t("Unequipped main hand."), Color::Gray));
+            } else {
+                gs.messages.push((t("Backpack is full!"), Color::Red));
+            }
+        }
+        return;
+    }
+    let slot = gs.inv_equip_cursor - 1;
+    if gs.inventory.armor[slot].is_some() {
+        let name = gs.inventory.armor[slot].as_ref().unwrap().name.clone();
+        if gs.inventory.unequip_armor(slot) {
+            gs.messages.push((tf("Removed {name}.", &[("name", &i18n::t_compound(&name))]), Color::Gray));
+        } else {
+            gs.messages.push((t("Backpack is full!"), Color::Red));
+        }
+    }
+}
+
+/// Drink / read the consumable under the backpack cursor.
+///
+/// Scrolls branch on Intelligence: below 4 they can't be read at all, at 4
+/// they fire untargeted, and at 5+ they open the appropriate aiming mode.
+fn use_selected_consumable(
+    gs: &mut GameState,
+    character: &mut Character,
+    discord: &mut GameDiscord,
+    audio: &mut Option<AudioEngine>,
+) {
+    if gs.inv_cursor >= gs.inventory.backpack.len() {
+        return;
+    }
+    let Some(cons) = gs.inventory.backpack[gs.inv_cursor].consumable.clone() else { return };
+    let item_name = gs.inventory.backpack[gs.inv_cursor].name.clone();
+    let int = character.stats.intelligence;
+
+    // Consume the item, apply it, and let the world take its turn.
+    fn consume_now(
+        gs: &mut GameState,
+        idx: usize,
+        cons: &crate::game::potion::Consumable,
+        item_name: &str,
+        character: &mut Character,
+        discord: &mut GameDiscord,
+        audio: &mut Option<AudioEngine>,
+    ) {
+        gs.inventory.backpack.remove(idx);
+        clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
+        use_consumable(cons, item_name, gs, character);
+        gs.turn += 1;
+        enemy_turn(gs, character, audio);
+        if gs.hp <= 0 {
+            gs.player_died();
+            discord.set_game_over(gs.floor as i32);
+        }
+    }
+
+    match &cons {
+        crate::game::potion::Consumable::Scroll(kind) => {
+            if int <= 3 {
+                gs.messages.push((
+                    t("Not enough intelligence to read scrolls! (Need INT 4+)"),
+                    Color::Red,
+                ));
+                return;
+            }
+            if int < 5 {
+                // INT = 4 — generic untargeted use.
+                consume_now(gs, gs.inv_cursor, &cons, &item_name, character, discord, audio);
+                return;
+            }
+            let kind = *kind;
+            let inv_idx = gs.inv_cursor;
+            match kind {
+                ScrollKind::Identify | ScrollKind::Enchant => {
+                    gs.pending_scroll = Some(kind);
+                    gs.pending_scroll_inv_idx = inv_idx;
+                    gs.scroll_item_cursor = if inv_idx == 0 && !gs.inventory.backpack.is_empty() { 1 } else { 0 };
+                    gs.mode = GameMode::ScrollItemPick;
+                    let verb = t(if kind == ScrollKind::Identify { "identify" } else { "enchant" });
+                    gs.messages.push((tf("Choose an item to {verb}. W/S to pick, ENTER to apply, ESC to cancel.", &[("verb", &verb)]), Color::Cyan));
+                }
+                ScrollKind::Fireball | ScrollKind::Lightning | ScrollKind::Teleport => {
+                    gs.pending_scroll = Some(kind);
+                    gs.pending_scroll_inv_idx = inv_idx;
+                    gs.targeting.cursor_x = gs.player_x;
+                    gs.targeting.cursor_y = gs.player_y;
+                    gs.mode = GameMode::ScrollAim;
+                    gs.messages.push((t("Aim the scroll. WASD to move cursor, ENTER to cast, ESC to cancel."), Color::Cyan));
+                }
+                ScrollKind::MagicMap | ScrollKind::Stealth => {
+                    // Both are immediate self-effects — no item/position to pick.
+                    consume_now(gs, inv_idx, &cons, &item_name, character, discord, audio);
+                }
+            }
+        }
+        // Potions are not INT-gated.
+        crate::game::potion::Consumable::Potion(_) => {
+            consume_now(gs, gs.inv_cursor, &cons, &item_name, character, discord, audio);
+        }
     }
 }
 
@@ -86,16 +199,44 @@ fn npc_shop_option_count(gs: &GameState) -> usize {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_native() -> Result<(), Box<dyn std::error::Error>> {
-    let mut window = Window::new("No More Dungeons", DEFAULT_GRID_W, DEFAULT_GRID_H, SCALE)?;
-    let (gw, gh) = window.grid_size();
-    let mut terminal = Terminal::new(gw, gh);
-    let mut renderer = Renderer::new(gw, gh, SCALE);
     let mut config = Config::load();
     crate::game::i18n::set_language(config.language);
+
+    // The texture pack has to be resolved before the window exists: its tile
+    // size becomes the cell size, which is what the window is sized from. A
+    // pack that fails to load (deleted folder, broken manifest) is dropped
+    // from the config so the next launch starts clean in ASCII.
+    let startup_pack = match config.texture_pack.as_deref() {
+        Some(name) => match crate::game::texturepack::load_pack(name) {
+            Ok(p) => {
+                crate::engine::set_cell_size(p.tile_w, p.tile_h);
+                Some(p)
+            }
+            Err(e) => {
+                eprintln!("texture pack `{name}` could not be loaded: {e}");
+                config.texture_pack = None;
+                None
+            }
+        },
+        None => None,
+    };
+
+    let scale = crate::engine::auto_scale(SCALE);
+    let mut window = Window::new("No More Dungeons", DEFAULT_GRID_W, DEFAULT_GRID_H, scale)?;
+    let (gw, gh) = window.grid_size();
+    let mut terminal = Terminal::new(gw, gh);
+    let mut renderer = Renderer::new(gw, gh, scale);
+    if startup_pack.is_some() {
+        renderer.set_pack(startup_pack);
+    }
     let mut audio = AudioEngine::new();
     let mut discord = GameDiscord::new();
+    // `None` only if the OS truly has no gamepad backend available (very
+    // rare — some locked-down sandboxes). The game plays fine without it;
+    // every poll site below just skips gamepad input in that case.
+    let mut gamepad = GamepadInput::new();
     discord.set_menu();
-    run_splash(&mut window, &mut terminal, &mut renderer, &config)?;
+    run_splash(&mut window, &mut terminal, &mut renderer, &config, &mut gamepad)?;
 
     while window.is_running() {
         if let Some(a) = audio.as_mut() {
@@ -103,7 +244,7 @@ pub fn run_native() -> Result<(), Box<dyn std::error::Error>> {
             a.play_menu_theme();
         }
         discord.set_menu();
-        let result = run_menu(&mut window, &mut terminal, &mut renderer, &mut config, &mut audio)?;
+        let result = run_menu(&mut window, &mut terminal, &mut renderer, &mut config, &mut audio, &mut gamepad)?;
 
         if let Some(a) = audio.as_mut() {
             a.stop_music();
@@ -111,15 +252,15 @@ pub fn run_native() -> Result<(), Box<dyn std::error::Error>> {
 
         match result {
             MenuResult::Play => {
-                if let Some(character) = run_chargen(&mut window, &mut terminal, &mut renderer, &mut config)? {
-                    run_game(&mut window, &mut terminal, &mut renderer, &mut config, &character, &mut discord, &mut audio, None)?;
+                if let Some(character) = run_chargen(&mut window, &mut terminal, &mut renderer, &mut config, &mut gamepad)? {
+                    run_game(&mut window, &mut terminal, &mut renderer, &mut config, &character, &mut discord, &mut audio, None, &mut gamepad)?;
                 }
             }
             MenuResult::LoadGame(slot) => {
                 match save::load_game(slot) {
                     Ok(Some(save_data)) => {
                         let character = save_data.character.clone();
-                        run_game(&mut window, &mut terminal, &mut renderer, &mut config, &character, &mut discord, &mut audio, Some((slot, save_data)))?;
+                        run_game(&mut window, &mut terminal, &mut renderer, &mut config, &character, &mut discord, &mut audio, Some((slot, save_data)), &mut gamepad)?;
                     }
                     Ok(None) | Err(_) => {}
                 }
@@ -132,6 +273,20 @@ pub fn run_native() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Poll both the window's native events and the gamepad (if one is
+/// available), merging them into one list. Gamepad input is translated into
+/// synthetic `Event::Key`s upstream (see `input::gamepad`), so every caller
+/// downstream of this function handles both input sources identically —
+/// nothing else in `app.rs` needs to know a gamepad exists.
+#[cfg(not(target_arch = "wasm32"))]
+fn poll_all_events(window: &mut Window, gamepad: &mut Option<GamepadInput>, timeout_ms: u64) -> Vec<Event> {
+    let mut events = window.poll_events(timeout_ms);
+    if let Some(g) = gamepad {
+        g.poll(&mut events);
+    }
+    events
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  Splash screen
 // ═══════════════════════════════════════════════════════════════════
@@ -142,6 +297,7 @@ fn run_splash(
     terminal: &mut Terminal,
     renderer: &mut Renderer,
     config: &Config,
+    gamepad: &mut Option<GamepadInput>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut frame: u32 = 0;
 
@@ -181,7 +337,7 @@ fn run_splash(
 
         render_present(terminal, renderer, window, config)?;
 
-        let events = window.poll_events(30);
+        let events = poll_all_events(window, gamepad, 30);
         for event in &events {
             match event {
                 Event::Resize(w, h) => {
@@ -210,8 +366,10 @@ pub(crate) fn run_menu(
     renderer: &mut Renderer,
     config: &mut Config,
     audio: &mut Option<AudioEngine>,
+    gamepad: &mut Option<GamepadInput>,
 ) -> Result<MenuResult, Box<dyn std::error::Error>> {
     let mut menu = MenuState::new();
+    let mut applied_pack = config.texture_pack.clone();
 
     loop {
         draw_menu(terminal, &menu, config);
@@ -221,7 +379,7 @@ pub(crate) fn run_menu(
             return Ok(MenuResult::Quit);
         }
 
-        let events = window.poll_events(50);
+        let events = poll_all_events(window, gamepad, 50);
         for event in events {
             if let Event::Resize(w, h) = &event {
                 terminal.resize(*w, *h);
@@ -233,12 +391,57 @@ pub(crate) fn run_menu(
                 return Ok(result);
             }
         }
+
+        // The settings screen only records which pack the player picked;
+        // loading it (and re-sizing everything around its tile size) happens
+        // here, where the window and renderer are in reach.
+        if config.texture_pack != applied_pack {
+            apply_texture_pack(window, terminal, renderer, config);
+            applied_pack = config.texture_pack.clone();
+            config.save();
+        }
+
         if let Some(a) = audio {
             a.set_music_volume(config.music_volume);
             a.set_sfx_volume(config.sfx_volume);
             a.set_ambient_volume(config.ambient_volume);
         }
     }
+}
+
+/// Load and activate the pack named in `config`, falling back to ASCII if it
+/// can't be read. Changing the pack changes the cell size, and therefore the
+/// zoom and how many cells fit in the window, so both are refreshed here; the
+/// window regrids itself on the next poll and the resulting `Resize` event
+/// brings the terminal along.
+#[cfg(not(target_arch = "wasm32"))]
+fn apply_texture_pack(
+    window: &mut Window,
+    terminal: &mut Terminal,
+    renderer: &mut Renderer,
+    config: &mut Config,
+) {
+    let pack = match config.texture_pack.as_deref() {
+        Some(name) => match crate::game::texturepack::load_pack(name) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                eprintln!("texture pack `{name}` could not be loaded: {e}");
+                config.texture_pack = None;
+                None
+            }
+        },
+        None => None,
+    };
+
+    renderer.set_pack(pack);
+    let scale = crate::engine::auto_scale(SCALE);
+    renderer.set_scale(scale);
+    window.set_scale(scale);
+    window.request_grid_size(DEFAULT_GRID_W, DEFAULT_GRID_H);
+
+    let (gw, gh) = window.grid_size();
+    terminal.resize(gw, gh);
+    renderer.resize(gw, gh);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -251,6 +454,7 @@ pub(crate) fn run_chargen(
     terminal: &mut Terminal,
     renderer: &mut Renderer,
     config: &mut Config,
+    gamepad: &mut Option<GamepadInput>,
 ) -> Result<Option<Character>, Box<dyn std::error::Error>> {
     let mut chargen = ChargenState::new();
 
@@ -262,7 +466,7 @@ pub(crate) fn run_chargen(
             return Ok(None);
         }
 
-        let events = window.poll_events(50);
+        let events = poll_all_events(window, gamepad, 50);
         for event in events {
             if let Event::Resize(w, h) = &event {
                 terminal.resize(*w, *h);
@@ -296,6 +500,7 @@ pub(crate) fn run_game(
     discord: &mut GameDiscord,
     audio: &mut Option<AudioEngine>,
     loaded: Option<(usize, SaveData)>,
+    gamepad: &mut Option<GamepadInput>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (gw, gh) = window.grid_size();
     let mut layout = GameLayout::from_grid(gw, gh);
@@ -333,7 +538,7 @@ pub(crate) fn run_game(
 
             render_frame(terminal, renderer, window, config, &layout, &viewport, &gs, &character, None)?;
 
-            let events = window.poll_events(30);
+            let events = poll_all_events(window, gamepad, 30);
             for event in events {
                 if let Event::Resize(w, h) = event {
                     handle_resize(&mut layout, &mut viewport, terminal, renderer, w, h);
@@ -348,7 +553,7 @@ pub(crate) fn run_game(
 
             render_frame(terminal, renderer, window, config, &layout, &viewport, &gs, &character, None)?;
 
-            let events = window.poll_events(40);
+            let events = poll_all_events(window, gamepad, 40);
             for event in events {
                 if let Event::Resize(w, h) = event {
                     handle_resize(&mut layout, &mut viewport, terminal, renderer, w, h);
@@ -358,7 +563,7 @@ pub(crate) fn run_game(
         }
 
         // ── Input ──
-        let events = window.poll_events(50);
+        let events = poll_all_events(window, gamepad, 50);
         for event in events {
             match event {
                 Event::Resize(w, h) => {
@@ -514,54 +719,69 @@ pub(crate) fn handle_game_key(
                 Key::Char('>') => {
                     descend_stairs(gs, current_zone, discord, audio);
                 }
+                // One attack key. Which aiming mode opens is decided by the
+                // equipped weapon, not by the player remembering which of two
+                // keys matches what they're holding.
                 Key::Char('f') => {
-                    if let Some(w) = gs.inventory.equipped_weapon() {
-                        if w.kind != WeaponKind::Melee {
+                    let kind = gs.inventory.equipped_weapon().map(|w| w.kind);
+                    match kind {
+                        Some(WeaponKind::Melee) | None => {
+                            // Bare fists count as melee, so an unarmed player
+                            // can still swing instead of being told off.
+                            gs.melee_range = match gs.inventory.equipped_weapon().map(|w| w.weapon_type) {
+                                Some(WeaponType::Spear) => 2,
+                                _ => 1,
+                            };
+                            gs.melee_cursor_x = gs.player_x;
+                            gs.melee_cursor_y = gs.player_y - 1;
+                            gs.mode = GameMode::MeleeGrid;
+                            gs.messages.push((t("Melee attack! WASD to aim, ENTER to strike."), Color::Yellow));
+                        }
+                        Some(_) => {
                             gs.targeting.activate(gs.player_x, gs.player_y);
                             gs.mode = GameMode::Targeting;
                             gs.messages.push((t("Targeting mode. WASD to aim, Enter to fire, ESC to cancel."), Color::Cyan));
-                        } else {
-                            gs.messages.push((t("Equip a ranged or magic weapon first! (I to open inventory)"), Color::DarkYellow));
                         }
-                    } else {
-                        gs.messages.push((t("No weapon equipped! Press I to open inventory."), Color::DarkYellow));
                     }
-                }
-                Key::Char('i') if ke.ctrl => {
-                    gs.mode = GameMode::CharacterSheet;
                 }
                 Key::Char('i') => {
                     gs.mode = GameMode::InventoryScreen;
                     gs.inv_cursor = 0;
+                    gs.inv_panel = 0;
+                    gs.inv_equip_cursor = 0;
                 }
-                Key::Char('e') if ke.ctrl => {
-                    gs.melee_range = if let Some(w) = gs.inventory.equipped_weapon() {
-                        match w.weapon_type {
-                            WeaponType::Spear => 2,
-                            _ => 1,
-                        }
-                    } else {
-                        1
-                    };
-                    gs.melee_cursor_x = gs.player_x;
-                    gs.melee_cursor_y = gs.player_y - 1;
-                    gs.melee_cursor_x = gs.melee_cursor_x.clamp(gs.player_x - gs.melee_range, gs.player_x + gs.melee_range);
-                    gs.melee_cursor_y = gs.melee_cursor_y.clamp(gs.player_y - gs.melee_range, gs.player_y + gs.melee_range);
-                    gs.mode = GameMode::MeleeGrid;
-                    gs.messages.push((t("Melee attack! WASD to aim, ENTER to strike."), Color::Yellow));
+                Key::Char('c') => {
+                    gs.mode = GameMode::CharacterSheet;
                 }
                 Key::Char('q') => {
                     handle_special_attack_q(gs, character, audio);
                 }
                 Key::Char('e') => {
-                    interact_adjacent(gs, character, audio);
+                    // Standing on the stairs, E descends. It's the same
+                    // "act on what's here" gesture as talking to an NPC or
+                    // opening a chest, so it shouldn't need its own key —
+                    // `>` still works for anyone used to it.
+                    let on_stairs = gs.player_x >= 0
+                        && gs.player_y >= 0
+                        && gs.game_map.get(gs.player_x as u32, gs.player_y as u32).kind
+                            == crate::game::map::TileKind::StairsDown;
+                    if on_stairs {
+                        descend_stairs(gs, current_zone, discord, audio);
+                    } else {
+                        interact_adjacent(gs, character, audio);
+                    }
                 }
-                Key::Char('g') if ke.ctrl => {
+                Key::Char('g') => {
                     gs.mode = GameMode::ControlsGuide;
                 }
-                Key::Char('g') => {}
-                Key::Char('v') if ke.ctrl => {
+                Key::Char('v') => {
                     gs.mode = GameMode::VisionList;
+                }
+                Key::PageUp => {
+                    gs.log_scroll = (gs.log_scroll + 1).min(gs.messages.len().saturating_sub(1));
+                }
+                Key::PageDown => {
+                    gs.log_scroll = gs.log_scroll.saturating_sub(1);
                 }
                 Key::F(1) => { config.crt_enabled = !config.crt_enabled; config.save(); }
                 Key::Escape => {
@@ -612,142 +832,76 @@ pub(crate) fn handle_game_key(
             _ => {}
         },
         GameMode::InventoryScreen => match &ke.key {
+            // The equipped slots sit above the backpack on screen, so W/S
+            // simply flow across the boundary between them rather than
+            // stopping at the end of a list. Tab still jumps between the two
+            // for anyone who prefers it. No movement key ever acts here —
+            // that was the whole point of the rebind.
             Key::Char('w') | Key::Up => {
-                if gs.inv_cursor > 0 { gs.inv_cursor -= 1; }
+                if gs.inv_panel == 0 {
+                    if gs.inv_cursor > 0 {
+                        gs.inv_cursor -= 1;
+                    } else {
+                        gs.inv_panel = 1;
+                        gs.inv_equip_cursor = EQUIP_SLOTS - 1;
+                    }
+                } else if gs.inv_equip_cursor > 0 {
+                    gs.inv_equip_cursor -= 1;
+                }
             }
             Key::Char('s') | Key::Down => {
-                let max = gs.inventory.backpack.len().saturating_sub(1);
-                if gs.inv_cursor < max { gs.inv_cursor += 1; }
+                if gs.inv_panel == 1 {
+                    if gs.inv_equip_cursor + 1 < EQUIP_SLOTS {
+                        gs.inv_equip_cursor += 1;
+                    } else {
+                        gs.inv_panel = 0;
+                        gs.inv_cursor = 0;
+                    }
+                } else {
+                    let max = gs.inventory.backpack.len().saturating_sub(1);
+                    if gs.inv_cursor < max { gs.inv_cursor += 1; }
+                }
+            }
+            Key::Tab => {
+                gs.inv_panel = 1 - gs.inv_panel;
             }
             Key::Enter => {
-                if gs.inv_cursor < gs.inventory.backpack.len() {
-                    if let Some(ref w) = gs.inventory.backpack[gs.inv_cursor].weapon {
-                        let _ = w;
-                        let name = gs.inventory.backpack[gs.inv_cursor].name.clone();
-                        if gs.inventory.equip_main(gs.inv_cursor) {
-                            clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                            gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Green));
-                        } else {
-                            gs.messages.push((t("Backpack is full!"), Color::Red));
-                        }
-                    }
-                }
-            }
-            Key::Char('a') => {
-                if gs.inv_cursor < gs.inventory.backpack.len() {
-                    if gs.inventory.backpack[gs.inv_cursor].armor.is_some() {
-                        let name = gs.inventory.backpack[gs.inv_cursor].name.clone();
-                        let mismatch = if let (Some(a), Some(sub)) =
-                            (&gs.inventory.backpack[gs.inv_cursor].armor, character.subclass) {
-                            !a.armor_class.matches_subclass(sub)
-                        } else { false };
-                        if gs.inventory.equip_armor(gs.inv_cursor).is_some() {
-                            clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                            if mismatch {
-                                gs.messages.push((tf("Equipped {name} (wrong class, -15% defense).", &[("name", &i18n::t_compound(&name))]), Color::DarkYellow));
-                            } else {
-                                gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Cyan));
-                            }
-                        }
-                    }
-                }
-            }
-            Key::Char('u') => {
-                if gs.inventory.main_hand.is_some() {
-                    if gs.inventory.unequip_main() {
-                        gs.messages.push((t("Unequipped main hand."), Color::Gray));
-                    } else {
-                        gs.messages.push((t("Backpack is full!"), Color::Red));
-                    }
-                }
-            }
-            Key::Char('1') | Key::Char('2') | Key::Char('3') | Key::Char('4') => {
-                let slot = match &ke.key {
-                    Key::Char('1') => 0,
-                    Key::Char('2') => 1,
-                    Key::Char('3') => 2,
-                    _ => 3,
-                };
-                if gs.inventory.armor[slot].is_some() {
-                    let name = gs.inventory.armor[slot].as_ref().unwrap().name.clone();
-                    if gs.inventory.unequip_armor(slot) {
-                        gs.messages.push((tf("Removed {name}.", &[("name", &i18n::t_compound(&name))]), Color::Gray));
-                    } else {
-                        gs.messages.push((t("Backpack is full!"), Color::Red));
-                    }
-                }
-            }
-            Key::Char('d') => {
-                if gs.inv_cursor < gs.inventory.backpack.len() {
-                    if let Some(cons) = gs.inventory.backpack[gs.inv_cursor].consumable.clone() {
-                        let item_name = gs.inventory.backpack[gs.inv_cursor].name.clone();
-                        let int = character.stats.intelligence;
-                        match &cons {
-                            crate::game::potion::Consumable::Scroll(kind) => {
-                                if int <= 3 {
-                                    gs.messages.push((
-                                        t("Not enough intelligence to read scrolls! (Need INT 4+)"),
-                                        Color::Red,
-                                    ));
-                                } else if int >= 5 {
-                                    // Targeted use — route to appropriate mode.
-                                    let kind = *kind;
-                                    let inv_idx = gs.inv_cursor;
-                                    match kind {
-                                        ScrollKind::Identify | ScrollKind::Enchant => {
-                                            gs.pending_scroll = Some(kind);
-                                            gs.pending_scroll_inv_idx = inv_idx;
-                                            gs.scroll_item_cursor = if inv_idx == 0 && !gs.inventory.backpack.is_empty() { 1 } else { 0 };
-                                            gs.mode = GameMode::ScrollItemPick;
-                                            let verb = t(if kind == ScrollKind::Identify { "identify" } else { "enchant" });
-                                            gs.messages.push((tf("Choose an item to {verb}. W/S to pick, ENTER to apply, ESC to cancel.", &[("verb", &verb)]), Color::Cyan));
-                                        }
-                                        ScrollKind::Fireball | ScrollKind::Lightning | ScrollKind::Teleport => {
-                                            gs.pending_scroll = Some(kind);
-                                            gs.pending_scroll_inv_idx = inv_idx;
-                                            gs.targeting.cursor_x = gs.player_x;
-                                            gs.targeting.cursor_y = gs.player_y;
-                                            gs.mode = GameMode::ScrollAim;
-                                            gs.messages.push((t("Aim the scroll. WASD to move cursor, ENTER to cast, ESC to cancel."), Color::Cyan));
-                                        }
-                                        ScrollKind::MagicMap => {
-                                            gs.inventory.backpack.remove(inv_idx);
-                                            clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                                            use_consumable(&cons, &item_name, gs, character);
-                                            gs.turn += 1;
-                                            enemy_turn(gs, character, audio);
-                                            if gs.hp <= 0 {
-                                                gs.player_died();
-                                                discord.set_game_over(gs.floor as i32);
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    // INT = 4 — generic untargeted use.
-                                    gs.inventory.backpack.remove(gs.inv_cursor);
-                                    clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                                    use_consumable(&cons, &item_name, gs, character);
-                                    gs.turn += 1;
-                                    enemy_turn(gs, character, audio);
-                                    if gs.hp <= 0 {
-                                        gs.player_died();
-                                        discord.set_game_over(gs.floor as i32);
-                                    }
-                                }
-                            }
-                            crate::game::potion::Consumable::Potion(_) => {
-                                // Potions are not INT-gated.
-                                gs.inventory.backpack.remove(gs.inv_cursor);
+                if gs.inv_panel == 1 {
+                    unequip_selected(gs);
+                } else {
+                    // One key, and the item decides what it means.
+                    let kind = gs.inventory.backpack.get(gs.inv_cursor).map(|it| {
+                        (it.weapon.is_some(), it.armor.is_some(), it.consumable.clone())
+                    });
+                    match kind {
+                        Some((true, _, _)) => {
+                            let name = gs.inventory.backpack[gs.inv_cursor].name.clone();
+                            if gs.inventory.equip_main(gs.inv_cursor) {
                                 clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
-                                use_consumable(&cons, &item_name, gs, character);
-                                gs.turn += 1;
-                                enemy_turn(gs, character, audio);
-                                if gs.hp <= 0 {
-                                    gs.player_died();
-                                    discord.set_game_over(gs.floor as i32);
+                                gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Green));
+                            } else {
+                                gs.messages.push((t("Backpack is full!"), Color::Red));
+                            }
+                        }
+                        Some((_, true, _)) => {
+                            let name = gs.inventory.backpack[gs.inv_cursor].name.clone();
+                            let mismatch = if let (Some(a), Some(sub)) =
+                                (&gs.inventory.backpack[gs.inv_cursor].armor, character.subclass) {
+                                !a.armor_class.matches_subclass(sub)
+                            } else { false };
+                            if gs.inventory.equip_armor(gs.inv_cursor).is_some() {
+                                clamp_cursor(&mut gs.inv_cursor, gs.inventory.backpack.len());
+                                if mismatch {
+                                    gs.messages.push((tf("Equipped {name} (wrong class, -15% defense).", &[("name", &i18n::t_compound(&name))]), Color::DarkYellow));
+                                } else {
+                                    gs.messages.push((tf("Equipped {name}.", &[("name", &i18n::t_compound(&name))]), Color::Cyan));
                                 }
                             }
                         }
+                        Some((_, _, Some(_))) => {
+                            use_selected_consumable(gs, character, discord, audio);
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -818,7 +972,10 @@ pub(crate) fn handle_game_key(
                     }
                 }
             }
-            Key::Char('d') => {
+            // Tab flips take ⇄ store, the same gesture the shop uses for its
+            // tabs. It used to be D, which also means "move right" everywhere
+            // else.
+            Key::Tab => {
                 gs.chest_cursor = 0;
                 gs.mode = GameMode::ChestStore;
             }
@@ -850,7 +1007,7 @@ pub(crate) fn handle_game_key(
                     }
                 }
             }
-            Key::Char('d') => {
+            Key::Tab => {
                 if let Some(eidx) = gs.chest_entity {
                     if let EntityKind::Chest(ref c) = gs.entities[eidx].kind {
                         if !c.items.is_empty() {
@@ -1143,19 +1300,13 @@ pub(crate) fn handle_game_key(
             _ => {}
         },
         GameMode::CharacterSheet => match &ke.key {
-            Key::Escape => {
-                gs.mode = GameMode::Normal;
-            }
-            Key::Char('i') if ke.ctrl => {
+            Key::Escape | Key::Char('c') => {
                 gs.mode = GameMode::Normal;
             }
             _ => {}
         },
         GameMode::VisionList => match &ke.key {
-            Key::Escape => {
-                gs.mode = GameMode::Normal;
-            }
-            Key::Char('v') if ke.ctrl => {
+            Key::Escape | Key::Char('v') => {
                 gs.mode = GameMode::Normal;
             }
             _ => {}
@@ -1232,12 +1383,19 @@ pub(crate) fn render_frame(
     for e in gs.entities.iter().filter(|e| e.alive) {
         if !gs.game_map.is_visible(e.x, e.y) { continue; }
         if let Some((sx, sy)) = viewport.world_to_screen(e.x, e.y) {
-            terminal.set(sx, sy, Glyph::styled(e.glyph, e.color, Color::Black, STYLE_BOLD));
+            terminal.set(
+                sx, sy,
+                Glyph::styled(e.glyph, e.color, Color::Black, STYLE_BOLD).with_sprite(e.sprite()),
+            );
         }
     }
 
     if let Some((sx, sy)) = viewport.world_to_screen(gs.player_x, gs.player_y) {
-        terminal.set(sx, sy, Glyph::styled('@', Color::Yellow, Color::Black, STYLE_BOLD));
+        terminal.set(
+            sx, sy,
+            Glyph::styled('@', Color::Yellow, Color::Black, STYLE_BOLD)
+                .with_sprite(crate::game::texturepack::SpriteKind::Player.id()),
+        );
     }
 
     for &(wx, wy, turns) in &gs.debris_warnings {
@@ -1315,7 +1473,7 @@ pub(crate) fn render_frame(
     draw_frame(terminal, layout);
     draw_stats_panel(terminal, layout, character, &gs.inventory, gs.hp, gs.max_hp, gs.floor, gs.gold,
         gs.bounty_target, gs.bounty_kills, gs.bounty_required, gs.bounty_reward, gs.level, gs.xp, gs.xp_next);
-    draw_log_panel(terminal, layout, &gs.messages);
+    draw_log_panel(terminal, layout, &gs.messages, gs.log_scroll);
 
     // Special attack charge HUD — drawn in stats area just above the log.
     let hud_x = layout.stats_x;
@@ -1351,7 +1509,7 @@ pub(crate) fn render_frame(
             draw_chest_store_box(terminal, layout, &gs.inventory, gs.chest_cursor, character.subclass);
         }
         GameMode::InventoryScreen => {
-            draw_inventory_screen(terminal, layout, &gs.inventory, gs.inv_cursor, character.subclass, &gs.potion_disguise);
+            draw_inventory_screen(terminal, layout, &gs.inventory, gs.inv_cursor, character.subclass, &gs.potion_disguise, gs.inv_panel, gs.inv_equip_cursor);
         }
         GameMode::Targeting => {
             let hint_y = layout.log_y.saturating_sub(2);
@@ -1366,7 +1524,7 @@ pub(crate) fn render_frame(
             terminal.print(layout.stats_x, hint_y, &t(" Q: WASD dir  ENTER: special  ESC: cancel "), Color::Magenta, Color::Rgb(20, 20, 40));
         }
         GameMode::ScrollItemPick => {
-            draw_inventory_screen(terminal, layout, &gs.inventory, gs.scroll_item_cursor, character.subclass, &gs.potion_disguise);
+            draw_inventory_screen(terminal, layout, &gs.inventory, gs.scroll_item_cursor, character.subclass, &gs.potion_disguise, 0, 0);
             let hint_y = layout.log_y.saturating_sub(2);
             let label = t(match gs.pending_scroll {
                 Some(ScrollKind::Enchant) => " W/S: choose weapon  ENTER: enchant  ESC: cancel ",

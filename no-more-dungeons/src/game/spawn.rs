@@ -81,6 +81,13 @@ fn spawn_normal_rooms(
             continue;
         }
 
+        // Balance pass: cut overall enemy density per floor by ~1/3 (paired
+        // with doubled monster stats and halved XP rewards in
+        // `entity::MonsterKind::base_stats`/`xp_reward`) by leaving 1 in 3
+        // otherwise-eligible rooms unstocked, rather than shrinking the
+        // per-room 1-3 roll (which would also flatten its distribution).
+        if rng.range(0, 2) == 0 { continue; }
+
         let monster_count = rng.range(1, 3) as usize;
         for _ in 0..monster_count {
             let mx = rng.range(room.x as i32, (room.x + room.w - 1) as i32);

@@ -304,13 +304,13 @@ This is the layer with the most platform divergence in the whole engine:
 
 ### Purpose
 
-Normalizes two structurally different platform key-event APIs (winit's `KeyEvent`+`ModifiersState`, and the DOM's `KeyboardEvent`) into one small, platform-independent `Event`/`Key` vocabulary that all game logic consumes, plus a rebindable action-mapping layer (`KeyMap`/`Action`) that currently exists but is **not wired into the running game** (see below).
+Normalizes two structurally different platform key-event APIs (winit's `KeyEvent`+`ModifiersState`, and the DOM's `KeyboardEvent`) into one small, platform-independent `Event`/`Key` vocabulary that all game logic consumes, plus a rebindable action-mapping layer (`KeyMap`/`Action`) that currently exists but is **not wired into the running game** (see below). As of 2026-08-27 this module also owns gamepad input (`gamepad.rs`) — see the dedicated subsection below; it reuses the exact same `Event`/`Key` vocabulary rather than adding a parallel input type.
 
 ### Key types (`event.rs`)
 
 - `enum Event { Key(KeyEvent), Resize(u32, u32), None }` — the top-level unit returned from `Window::poll_events`. `Event::None` is defined but, looking at both `poll_events` implementations, is never actually constructed/returned by either backend — both simply return an empty `Vec<Event>` when there's nothing to report, rather than a vec containing `Event::None`. It appears to be included for API completeness/future use (or dead code) rather than something call sites need to currently handle, though `app.rs`'s `match` arms do include a `Event::None => {}` catch-all defensively.
 - `struct KeyEvent { key: Key, shift, ctrl, alt }` — modifier flags are captured **at key-press time** as plain booleans, not as a live-queryable modifier state; there is intentionally no `meta`/`super`/Windows-key flag.
-- `enum Key` — a closed, logical key set (`Char(char)`, named keys like `Enter`/`Escape`/arrows/`F(u8)` for function keys 1–12, `Unknown` as a catch-all). Notably **absent**: any Ctrl/Shift/Alt-as-`Key` variants (they're only ever available as `KeyEvent` modifier flags, never as a pressable `Key` themselves — pressing bare Shift produces no event at all on either platform since it isn't in either conversion function's match arms), and no mouse-related variants anywhere in this enum (this engine is keyboard-only; there's no mouse input path at all in `src/input/` or either `Window` implementation).
+- `enum Key` — a closed, logical key set (`Char(char)`, named keys like `Enter`/`Escape`/arrows/`F(u8)` for function keys 1–12, `Unknown` as a catch-all). Notably **absent**: any Ctrl/Shift/Alt-as-`Key` variants (they're only ever available as `KeyEvent` modifier flags, never as a pressable `Key` themselves — pressing bare Shift produces no event at all on either platform since it isn't in either conversion function's match arms), and no mouse-related variants anywhere in this enum — there is still no mouse input path anywhere in `src/input/` or either `Window` implementation, but this is **no longer a keyboard-only engine**: `gamepad.rs` (below) drives the same `Key` vocabulary from a controller.
 - `convert_winit_key`/`convert_web_key` — both **normalize alphabetic characters to lowercase** (`ch.to_ascii_lowercase()`) before producing `Key::Char`, specifically so Shift/CapsLock don't fragment key bindings (i.e. `Key::Char('w')` is what you get whether or not Shift is held — the actual "was shift held" fact is still available separately via `KeyEvent.shift` for bindings that care, like `Ctrl+S` for save). This means **`Key::Char` alone cannot distinguish `'a'` from `'A'`** — any binding needing shifted-symbol distinction must combine `Key::Char` with the `shift` flag rather than expecting a different `Key` variant.
 
 ### Key types (`keymap.rs`)
@@ -323,6 +323,42 @@ Normalizes two structurally different platform key-event APIs (winit's `KeyEvent
 **`KeyMap`/`Action` are currently unused dead code from the perspective of the actual running game** — grepping `app.rs`/`web.rs`, all key handling is done by matching directly on `Key` variants and `KeyEvent.ctrl`/`.shift` flags inline (e.g. `Key::Char('w') | Key::Up => try_move(gs, 0, -1)`, `Key::Char('s') if ke.ctrl => ...` for save), not by resolving through a `KeyMap`. `KeyMap` is exported from `input::mod` and presumably intended as the foundation for a future rebindable-controls feature, but as of this writing nothing constructs or calls `KeyMap::resolve` anywhere in `app.rs`/`web.rs`/`game/`. A contributor implementing rebindable controls would need to actually route `handle_game_key` (and the analogous menu/chargen handlers) through a `KeyMap` lookup — the type exists, the wiring does not.
 
 The actual flow: `Window::poll_events()` (either backend) returns a `Vec<Event>`; `app.rs`/`web.rs` iterate it, pull out `Event::Key(ke)`, and pass `&ke` into mode-specific handlers (`handle_game_key`, `menu.handle_event`, `chargen.handle_event`) that pattern-match on `ke.key` and the modifier booleans directly.
+
+### Gamepad (`gamepad.rs`, added 2026-08-27)
+
+**Purpose.** Lets a controller drive the exact same code every keyboard binding already goes through, by translating gamepad input into synthetic `Event::Key`s rather than adding a second, parallel input pipeline. `GameMode`/`MenuState`/`ChargenState` handlers never know or care whether a `Key::Up` came from an arrow key or a D-pad — the translation happens once, in this module, before any event reaches them.
+
+**Backend.** [`gilrs`](https://crates.io/crates/gilrs) (`0.11`), added as a dependency for *both* targets:
+- Native (`target.'cfg(not(target_arch = "wasm32"))'`): talks to XInput/RawInput on Windows, evdev+udev on Linux/BSD, IOKit on macOS. The Linux backend needs `pkg-config` and `libudev` development headers (`libudev-dev` on Debian/Ubuntu) present **on the machine building the binary** — this is a build-time dependency, not a runtime one; a machine that only *runs* the compiled binary needs nothing extra (udev itself ships with essentially every Linux desktop distro, including SteamOS on the Steam Deck). See `docs/BUILD_AND_RUN.md`.
+- Wasm32 (`target.'cfg(target_arch = "wasm32"))'`): gilrs auto-detects the target and backs onto the browser's Gamepad API (`navigator.getGamepads()`) via `web-sys`, with **no extra Cargo feature flags needed** — plain `gilrs = "0.11"` in both `[target...dependencies]` blocks resolves correctly for both. (An earlier version of gilrs's own docs mentioned a `wasm-bindgen` feature flag for this; that feature does not exist on `0.11.2` — the wasm backend is unconditional, and passing that feature name is a hard `cargo` resolution error. Don't reintroduce it.)
+
+**`GamepadInput`** (`gamepad.rs`) owns one `gilrs::Gilrs` instance and a small "currently-held direction" state machine:
+- `GamepadInput::new() -> Option<Self>` — `None` only if the platform truly has no input backend at all (rare); every caller treats this as "no gamepad," not a hard error, and the game plays fine keyboard-only.
+- `GamepadInput::poll(&mut self, out: &mut Vec<Event>)` — called once per frame, from the exact same call sites that call `Window::poll_events`, via a small `poll_all_events(window, gamepad, timeout)` helper duplicated once per platform (`app.rs` and `web.rs` each have their own — consistent with this codebase's existing native/web duplication, see `docs/APP_AND_MAIN_LOOP.md`) that merges the keyboard and gamepad event lists into one `Vec<Event>` before dispatch.
+- **Discrete buttons** (face buttons, bumpers, triggers, Select/Start) are event-driven off `gilrs::EventType::ButtonPressed` — one key event per press, deliberately *not* using `ButtonRepeated`, so holding e.g. the attack button down doesn't spam repeated attacks the way holding a keyboard key with OS repeat technically could.
+- **Directions** (D-pad + both analog sticks) are polled as *state*, not events, every frame, and driven through a small frame-counted auto-repeat timer (`REPEAT_DELAY_FRAMES` / `REPEAT_INTERVAL_FRAMES`) mimicking a keyboard's OS-level key-repeat feel — deliberately frame-counted rather than wall-clock-timed, matching how the animation system already paces itself off frame count rather than a separate timer (see `docs/UI_AND_MENUS.md` §5). D-pad wins over the sticks whenever pressed; between the two sticks, whichever is deflected further wins; a stick's raw value is reduced to one of the 4 cardinal `Key` directions by picking its dominant axis (the game has no single-keypress diagonal movement to map a true diagonal onto).
+
+**Button → key mapping** (`button_to_key` in `gamepad.rs`; kept in lockstep with the two in-game controls references, `game::draw::draw_controls_guide` and `menu::draw::draw_controls_tab`):
+
+| Gamepad | Key | Notes |
+|---|---|---|
+| D-Pad / either stick | Up/Down/Left/Right | Also drives menu/chargen/inventory-cursor navigation, same as arrows |
+| South (Xbox A / PS ✕) | `F` | Attack |
+| West (Xbox X / PS □) | `E` | Interact / descend stairs |
+| North (Xbox Y / PS △) | Enter | Confirm — equip, fire, advance dialogue, etc. |
+| East (Xbox B / PS ○) | Escape | Cancel / back |
+| Left bumper | `Q` | Weapon special |
+| Right bumper | `I` | Inventory |
+| Left trigger | Tab | Switch panel/tab |
+| Right trigger | `C` | Character sheet |
+| Select/Back | `V` | Visible-enemies list |
+| Start | `G` | Controls guide |
+
+Gilrs already normalizes face-button *position* (not the printed label) across brands, so `Button::South` is correct whether the physical pad prints "A" (Xbox/Steam Deck), "✕" (PlayStation), or "B" (a Switch-style layout) — one mapping table covers all of them. Only a generic layout is assumed (4 face buttons, 2 bumpers, 2 triggers, 2 small "special" buttons, D-pad, both sticks); nothing depends on a specific controller's extra inputs (paddles, touchpad, gyro, etc.).
+
+**Not mapped to any gamepad input** (keyboard-only): `.`/Space (wait a turn), `X` in the inventory (drop item), `Ctrl+S` (open the save-slot picker directly — "Save & Quit" from the `Escape` → `ConfirmQuit` flow is reachable via East+North, so saving isn't actually unreachable, just this one direct shortcut), `F1` (toggle CRT filter), and `PgUp`/`PgDn` (scroll the message log). These were left keyboard-only by design rather than omission — see the task history for why (a generic 10-button-plus-sticks pad was the explicit scope, not full parity with every keyboard shortcut).
+
+**Browser caveat (wasm32 only):** the Gamepad API only reports a controller after the browser has seen at least one input from it since the page loaded (a platform/spec quirk, not something this code can work around) — a player plugging in a controller after the page is already open typically needs to press any button on it once before `gilrs`'s wasm backend will see it as connected.
 
 ### Native vs WASM divergence (Input)
 

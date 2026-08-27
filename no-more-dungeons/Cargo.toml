@@ -1,6 +1,6 @@
 [package]
 name = "no-more-dungeons"
-version = "0.4.1"
+version = "0.4.3"
 edition = "2024"
 
 [lib]
@@ -17,9 +17,15 @@ softbuffer = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 rodio = "0.20"
 discord-rich-presence = "1.1"
+# Gamepad input. On Linux this backend talks to /dev/input/event* via evdev +
+# libudev — see docs/BUILD_AND_RUN.md ("Linux-specific build dependency") for
+# the build-time system packages that requires on a Linux build machine, and
+# docs/ENGINE.md ("Gamepad") for the button mapping and implementation.
+gilrs = "0.11"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
+gilrs = "0.11"
 web-sys = { version = "0.3", features = [
     "Window", "Document", "Element", "HtmlCanvasElement", "HtmlElement",
     "CanvasRenderingContext2d", "ImageData",

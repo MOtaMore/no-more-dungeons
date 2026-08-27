@@ -7,6 +7,7 @@ use crate::input::{Event, Key};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SettingsTab {
     Graphics,
+    Textures,
     Controls,
     Sound,
     Language,
@@ -15,6 +16,7 @@ pub enum SettingsTab {
 impl SettingsTab {
     pub const ALL: &[SettingsTab] = &[
         SettingsTab::Graphics,
+        SettingsTab::Textures,
         SettingsTab::Controls,
         SettingsTab::Sound,
         SettingsTab::Language,
@@ -23,6 +25,7 @@ impl SettingsTab {
     pub fn label(self) -> &'static str {
         match self {
             SettingsTab::Graphics => "Graphics",
+            SettingsTab::Textures => "Textures",
             SettingsTab::Controls => "Controls",
             SettingsTab::Sound => "Sound",
             SettingsTab::Language => "Language",
@@ -32,9 +35,10 @@ impl SettingsTab {
     fn index(self) -> usize {
         match self {
             SettingsTab::Graphics => 0,
-            SettingsTab::Controls => 1,
-            SettingsTab::Sound => 2,
-            SettingsTab::Language => 3,
+            SettingsTab::Textures => 1,
+            SettingsTab::Controls => 2,
+            SettingsTab::Sound => 3,
+            SettingsTab::Language => 4,
         }
     }
 
@@ -63,6 +67,10 @@ const SND_ROWS: usize = 3;
 ///   0 = Language (English / Español / Português)
 const LANG_ROWS: usize = 1;
 
+/// Textures tab rows:
+///   0 = Active texture pack (Off / each folder under `texturepacks/`)
+const TEX_ROWS: usize = 1;
+
 pub enum SettingsResult {
     Stay,
     Back,
@@ -88,7 +96,34 @@ impl SettingsScreen {
             SettingsTab::Controls => 0, // Controls tab is informational, no editable rows
             SettingsTab::Sound => SND_ROWS,
             SettingsTab::Language => LANG_ROWS,
+            SettingsTab::Textures => TEX_ROWS,
         }
+    }
+
+    /// Step the texture-pack selection. The available packs are re-scanned on
+    /// every press so a pack dropped into the folder while the game is open
+    /// shows up without a restart.
+    fn cycle_texture_pack(config: &mut Config, dir: i8) {
+        let packs = crate::game::texturepack::list_packs();
+        let total = packs.len() + 1; // slot 0 is "off" (ASCII)
+        let current = match &config.texture_pack {
+            None => 0,
+            Some(name) => packs
+                .iter()
+                .position(|p| p == name)
+                .map(|i| i + 1)
+                .unwrap_or(0),
+        };
+        let next = if dir > 0 {
+            (current + 1) % total
+        } else {
+            (current + total - 1) % total
+        };
+        config.texture_pack = if next == 0 {
+            None
+        } else {
+            Some(packs[next - 1].clone())
+        };
     }
 
     pub fn handle_event(&mut self, event: &Event, config: &mut Config) -> SettingsResult {
@@ -202,6 +237,11 @@ impl SettingsScreen {
                     i18n::set_language(config.language);
                 }
             }
+            SettingsTab::Textures => {
+                if self.row == 0 {
+                    Self::cycle_texture_pack(config, dir);
+                }
+            }
         }
     }
 
@@ -234,6 +274,11 @@ impl SettingsScreen {
                 if self.row == 0 {
                     config.language = config.language.next();
                     i18n::set_language(config.language);
+                }
+            }
+            SettingsTab::Textures => {
+                if self.row == 0 {
+                    Self::cycle_texture_pack(config, 1);
                 }
             }
         }

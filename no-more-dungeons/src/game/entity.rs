@@ -189,10 +189,15 @@ impl MonsterKind {
             MonsterKind::CursedNecromancer  => (90, 7, 4),
             MonsterKind::RatQueen           => (6, 2, 0),
         };
+        // Balance pass: every monster's hp/damage/defense is doubled on top
+        // of the usual floor-depth scaling (paired with spawning ~1/3 fewer
+        // enemies per floor and halved XP rewards below — see `xp_reward`
+        // and `spawn::spawn_floor_entities`).
+        const STAT_MULT: f32 = 2.0;
         (
-            (hp as f32 * scale).round() as i32,
-            (dmg as f32 * scale).round() as u16,
-            (def as f32 * scale).round() as u16,
+            (hp as f32 * scale * STAT_MULT).round() as i32,
+            (dmg as f32 * scale * STAT_MULT).round() as u16,
+            (def as f32 * scale * STAT_MULT).round() as u16,
         )
     }
 
@@ -204,8 +209,12 @@ impl MonsterKind {
     }
 
     /// XP reward for killing this monster.
+    ///
+    /// Balance pass: halved from the original table (rounded up so a kill
+    /// always grants at least 1 XP) — paired with doubled monster stats and
+    /// ~1/3 fewer spawns per floor in `base_stats`/`spawn::spawn_floor_entities`.
     pub fn xp_reward(&self) -> u32 {
-        match self {
+        let base = match self {
             MonsterKind::Rat            => 3,
             MonsterKind::Centipede      => 4,
             MonsterKind::Slime          => 4,
@@ -230,7 +239,8 @@ impl MonsterKind {
             MonsterKind::HobgoblinKing      => 100,
             MonsterKind::CursedNecromancer  => 100,
             MonsterKind::RatQueen           => 5,
-        }
+        };
+        (base / 2).max(1)
     }
 
     /// Boss for a given boss floor number.
@@ -280,6 +290,37 @@ impl MonsterKind {
                 | MonsterKind::Snake | MonsterKind::Spider | MonsterKind::Bat
                 | MonsterKind::RatQueen
         )
+    }
+
+    /// Texture-pack sprite for this monster.
+    pub fn sprite(&self) -> crate::game::texturepack::SpriteKind {
+        use crate::game::texturepack::SpriteKind as S;
+        match self {
+            MonsterKind::Rat => S::Rat,
+            MonsterKind::Centipede => S::Centipede,
+            MonsterKind::Slime => S::Slime,
+            MonsterKind::Toad => S::Toad,
+            MonsterKind::Crocodile => S::Crocodile,
+            MonsterKind::Snake => S::Snake,
+            MonsterKind::Goblin => S::Goblin,
+            MonsterKind::Kobold => S::Kobold,
+            MonsterKind::Spider => S::Spider,
+            MonsterKind::Bat => S::Bat,
+            MonsterKind::Hobgoblin => S::Hobgoblin,
+            MonsterKind::Orc => S::Orc,
+            MonsterKind::Troll => S::Troll,
+            MonsterKind::Skeleton => S::Skeleton,
+            MonsterKind::Zombie => S::Zombie,
+            MonsterKind::Wraith => S::Wraith,
+            MonsterKind::Ghoul => S::Ghoul,
+            MonsterKind::Specter => S::Specter,
+            MonsterKind::Lich => S::Lich,
+            MonsterKind::DarkKnight => S::DarkKnight,
+            MonsterKind::RatKing => S::RatKing,
+            MonsterKind::HobgoblinKing => S::HobgoblinKing,
+            MonsterKind::CursedNecromancer => S::CursedNecromancer,
+            MonsterKind::RatQueen => S::RatQueen,
+        }
     }
 }
 
@@ -590,6 +631,26 @@ impl Entity {
     }
 
     /// Create a profession NPC.
+    /// Texture-pack sprite id for this entity, or 0 when a pack can't replace
+    /// it (an ad-hoc test enemy with no `MonsterKind`, for instance).
+    pub fn sprite(&self) -> u16 {
+        use crate::game::texturepack::SpriteKind as S;
+        match &self.kind {
+            EntityKind::Enemy(e) => e.monster_kind.map(|k| k.sprite().id()).unwrap_or(0),
+            EntityKind::Npc(n) => match n.profession {
+                Some(NpcProfession::Blacksmith) => S::NpcBlacksmith.id(),
+                Some(NpcProfession::Seamstress) => S::NpcSeamstress.id(),
+                Some(NpcProfession::Merchant) => S::NpcMerchant.id(),
+                Some(NpcProfession::Hunter) => S::NpcHunter.id(),
+                None => 0,
+            },
+            EntityKind::Chest(c) => {
+                if c.opened { S::ChestOpen.id() } else { S::Chest.id() }
+            }
+            EntityKind::Summon(_) => S::Imp.id(),
+        }
+    }
+
     pub fn profession_npc(x: i32, y: i32, profession: NpcProfession) -> Self {
         Self {
             x,

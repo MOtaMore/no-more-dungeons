@@ -12,6 +12,7 @@
   "{name} shattered beyond repair!": "¡{name} se hizo añicos sin reparación posible!",
   "{name} has broken!": "¡{name} se ha roto!",
   "Arrow loaded! ({loaded}/3 ready)": "¡Flecha cargada! ({loaded}/3 listas)",
+  "Your stealth fades. Enemies can sense you again.": "Tu sigilo se desvanece. Los enemigos pueden sentirte de nuevo.",
   "Failed to create saves dir: {err}": "No se pudo crear el directorio de partidas guardadas: {err}",
   "Serialize error: {err}": "Error de serialización: {err}",
   "Write error: {err}": "Error de escritura: {err}",
@@ -24,5 +25,6 @@
   "Failed to read from localStorage": "No se pudo leer del almacenamiento local",
   "The Royal Sewer": "La Alcantarilla Real",
   "The Putrid Mines": "Las Minas Pútridas",
-  "The Necro Limbo": "El Limbo Necro"
+  "The Necro Limbo": "El Limbo Necro",
+  "Press G for the controls guide.": "Pulsa G para la guia de controles."
 }

@@ -20,7 +20,20 @@ use crate::game::menu::{draw_menu, MenuResult, MenuState};
 use crate::game::rng::Rng;
 use crate::game::save::{self, SaveData};
 use crate::game::state::{GameMode, GameState};
-use crate::input::Event;
+use crate::input::{Event, GamepadInput};
+
+/// Poll both the window's native events and the gamepad (if the browser
+/// reports one — see `input::gamepad`), merging them into one list. Mirrors
+/// `app::poll_all_events`; kept as its own small copy here rather than
+/// shared, consistent with how the rest of this file already duplicates the
+/// native loop's shape instead of abstracting across the two platforms.
+fn poll_all_events(window: &mut Window, gamepad: &mut Option<GamepadInput>, timeout_ms: u64) -> Vec<Event> {
+    let mut events = window.poll_events(timeout_ms);
+    if let Some(g) = gamepad {
+        g.poll(&mut events);
+    }
+    events
+}
 
 // ── App state machine ──
 
@@ -44,6 +57,9 @@ struct App {
     audio: Option<AudioEngine>,
     discord: GameDiscord,
     phase: Phase,
+    /// `None` if the browser's Gamepad API isn't available at all — the
+    /// game plays fine keyboard-only in that case.
+    gamepad: Option<GamepadInput>,
 }
 
 impl App {
@@ -58,6 +74,8 @@ impl App {
         let mut discord = GameDiscord::new();
         discord.set_menu();
 
+        let gamepad = GamepadInput::new();
+
         Ok(Self {
             window,
             terminal,
@@ -66,6 +84,7 @@ impl App {
             audio,
             discord,
             phase: Phase::Menu(MenuState::new()),
+            gamepad,
         })
     }
 
@@ -103,7 +122,7 @@ impl App {
             &self.config,
         );
 
-        let events = self.window.poll_events(0);
+        let events = poll_all_events(&mut self.window, &mut self.gamepad, 0);
         for event in events {
             if let Event::Resize(w, h) = &event {
                 self.terminal.resize(*w, *h);
@@ -143,7 +162,7 @@ impl App {
             &self.config,
         );
 
-        let events = self.window.poll_events(0);
+        let events = poll_all_events(&mut self.window, &mut self.gamepad, 0);
         for event in events {
             if let Event::Resize(w, h) = &event {
                 self.terminal.resize(*w, *h);
@@ -217,7 +236,7 @@ impl App {
                 &mut self.terminal, &mut self.renderer, &mut self.window,
                 &self.config, layout, viewport, gs, character, None,
             );
-            let events = self.window.poll_events(0);
+            let events = poll_all_events(&mut self.window, &mut self.gamepad, 0);
             for event in events {
                 if let Event::Resize(w, h) = event {
                     app::handle_resize(layout, viewport, &mut self.terminal, &mut self.renderer, w, h);
@@ -233,7 +252,7 @@ impl App {
                 &mut self.terminal, &mut self.renderer, &mut self.window,
                 &self.config, layout, viewport, gs, character, None,
             );
-            let events = self.window.poll_events(0);
+            let events = poll_all_events(&mut self.window, &mut self.gamepad, 0);
             for event in events {
                 if let Event::Resize(w, h) = event {
                     app::handle_resize(layout, viewport, &mut self.terminal, &mut self.renderer, w, h);
@@ -243,7 +262,7 @@ impl App {
         }
 
         // ── Input ──
-        let events = self.window.poll_events(0);
+        let events = poll_all_events(&mut self.window, &mut self.gamepad, 0);
         let mut should_exit = false;
         for event in events {
             match event {

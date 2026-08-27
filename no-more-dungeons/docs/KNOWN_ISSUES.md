@@ -68,19 +68,17 @@ against `cargo check --lib` on both targets.
 
 ## Still open — architectural decisions (not simple fixes)
 
-- **Two disconnected dungeon-generation systems.** `game/dungeon.rs` is what the
-  live game actually uses; `game/map/{procgen,loader,definition}.rs` is a
-  hand-authored PNG/JSON map pipeline with zero callers anywhere in the running
-  game — confirmed dead code, not just unused-but-reachable. Its `Tile.interaction`
-  and `Tile.material` fields are populated by the (dead) loader but never read by
-  any gameplay code; stairs, NPCs, etc. are detected via direct `TileKind` matching
-  instead. Decide whether to finish wiring the loader in (and if so, connect
-  `Interaction` to gameplay) or delete the subsystem outright before building
-  further on either model — otherwise future map/tile work risks being split across
-  two incompatible systems. Full detail, including the specific bugs already present
-  in the dormant pipeline (a `u32` underflow in room placement, no guaranteed-spawn
-  fallback), is in [`docs/MAP_AND_DUNGEON.md`](MAP_AND_DUNGEON.md).
-  `MAP_FORMAT.md` at the repo root now carries a banner pointing here.
+- ~~**Two disconnected dungeon-generation systems.**~~ **RESOLVED (2026-08-27):**
+  the dormant hand-authored PNG/JSON map pipeline —
+  `game/map/{procgen,loader,definition}.rs`, plus the root `MAP_FORMAT.md` it
+  implemented — has been deleted outright. It had zero callers anywhere in the
+  running game (confirmed dead code, not just unused-but-reachable), so there
+  was nothing to migrate. `game/dungeon.rs` remains the sole map generator.
+  `map/tile.rs` (`GameMap`/`Tile`/`TileKind`) is unchanged except that `Tile`
+  lost its `material`/`interaction` fields, which existed only to serve the
+  now-removed loader and were never read by any gameplay code. See
+  [`docs/MAP_AND_DUNGEON.md`](MAP_AND_DUNGEON.md) for what the doc looked like
+  before the removal, kept for historical reference.
 - **Native and web orchestration loops are hand-duplicated.** `app.rs` and `web.rs`
   independently implement the same phase flow (menu → chargen → game), and the
   splash screen exists only on native. This isn't wrong, but every future change to
@@ -129,13 +127,12 @@ between `item.rs` and `armor.rs`; `off_hand` has no equip/unequip path anywhere 
 the code (dead field, or an unfinished shields/dual-wield feature); there's no
 item-stacking model, so every consumable takes a full backpack slot.
 
-**Maps & dungeons** ([`docs/MAP_AND_DUNGEON.md`](MAP_AND_DUNGEON.md)): beyond the
-two-systems issue above, the *live* generator's room-placement subtraction has the
-same shape of `u32` underflow risk if a future zone preset uses a smaller map width
-or larger max room size than today's hardcoded values; solidity/opacity logic is
-implemented twice (once against `TileKind`, once against the dormant `TileDef`);
-an unrecognized tile-kind string in loaded JSON silently falls back to `Void`
-instead of erroring.
+**Maps & dungeons** ([`docs/MAP_AND_DUNGEON.md`](MAP_AND_DUNGEON.md)): the *live*
+generator's room-placement subtraction has a `u32` underflow risk if a future zone
+preset uses a smaller map width or larger max room size than today's hardcoded
+values. (The dormant PNG/JSON pipeline this section used to also flag — duplicated
+solidity/opacity logic, silent fallback to `Void` on an unrecognized tile-kind
+string — no longer applies; that whole subsystem was deleted, see above.)
 
 **UI & menus** ([`docs/UI_AND_MENUS.md`](UI_AND_MENUS.md)): scroll-window math for
 lists is implemented three times (`draw_scrolled_rows` plus two hand-rolled copies);

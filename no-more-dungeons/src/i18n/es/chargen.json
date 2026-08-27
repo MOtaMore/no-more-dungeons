@@ -30,7 +30,6 @@
   "Stats": "Estadísticas",
   "Talent:": "Talento:",
   "[Enter/Y] Confirm   [Esc/N] Go back": "[Enter/S] Confirmar   [Esc/N] Volver",
-
   "STR": "FUE",
   "DEX": "DES",
   "INT": "INT",
@@ -43,11 +42,9 @@
   "Perception": "Percepción",
   "Charisma": "Carisma",
   "Luck": "Suerte",
-
   "Warrior": "Guerrero",
   "Archer": "Arquero",
   "Mage": "Mago",
-
   "Knight": "Caballero",
   "Barbarian": "Bárbaro",
   "Assassin": "Asesino",
@@ -57,7 +54,6 @@
   "Sorcerer": "Hechicero",
   "Warlock": "Brujo",
   "Cleric": "Clérigo",
-
   "Heavy armor, sword and shield. Balanced offense and defense.": "Armadura pesada, espada y escudo. Ataque y defensa equilibrados.",
   "Raw power and fury. Devastating melee strikes.": "Poder y furia sin control. Golpes cuerpo a cuerpo devastadores.",
   "Swift and deadly. Strikes from the shadows.": "Veloz y letal. Ataca desde las sombras.",
@@ -67,14 +63,12 @@
   "Raw arcane power. Destructive elemental magic.": "Poder arcano puro. Magia elemental destructiva.",
   "Dark pacts and forbidden knowledge. Curses and hexes.": "Pactos oscuros y conocimiento prohibido. Maldiciones y hechizos.",
   "Divine healing and protection. Holy magic.": "Curación y protección divinas. Magia sagrada.",
-
   "Skilled Gambler": "Jugador Hábil",
   "Animal Friend": "Amigo de los Animales",
   "Sadist": "Sádico",
   "Reckless": "Temerario",
   "Thick Skin": "Piel Dura",
   "Materialist": "Materialista",
-
   "+5% Luck in actions and dialogues that require it.": "+5% de Suerte en acciones y diálogos que la requieran.",
   "Animals of equal or lower level are friendly or neutral.": "Los animales de nivel igual o menor son amistosos o neutrales.",
   "30% chance to recover 5% HP on critical damage dealt.": "30% de probabilidad de recuperar 5% de PV al infligir daño crítico.",

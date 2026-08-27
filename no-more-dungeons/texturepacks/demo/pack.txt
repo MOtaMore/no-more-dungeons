@@ -1,0 +1,33 @@
+# ══════════════════════════════════════════════════════════════
+#  No More Dungeons — texture pack manifest
+# ══════════════════════════════════════════════════════════════
+#
+#  Lines starting with '#' are comments and are ignored.
+#
+#  Settings come first as `key = value`, then a [layout] section
+#  that mirrors the sprite sheet: one line per row of the image,
+#  names separated by commas, left to right.
+#
+#  Use a dot (.) for a cell you want to leave empty. Any sprite
+#  you don't list keeps rendering as its original ASCII letter,
+#  so you can ship a pack that only replaces part of the game.
+
+name      = Demo Pack
+author    = No More Dungeons
+tile_size = 16x16
+sheet     = tiles.png
+
+[layout]
+# Terrain
+wall,  floor, door,  water, shallow_water, grass, bone, gravel
+moss,  stairs_down, stairs_up, anvil, shop_counter, loom, hunter_post, player
+
+# Monsters — The Royal Sewer, then The Putrid Mines
+rat,   centipede, slime, toad, crocodile, snake, goblin, kobold
+spider, bat, hobgoblin, orc, troll, skeleton, zombie, wraith
+
+# Monsters — The Necro Limbo, then bosses
+ghoul, specter, lich, dark_knight, rat_king, hobgoblin_king, cursed_necromancer, rat_queen
+
+# Shopkeepers, containers and summons
+npc_blacksmith, npc_seamstress, npc_merchant, npc_hunter, chest, chest_open, imp, .

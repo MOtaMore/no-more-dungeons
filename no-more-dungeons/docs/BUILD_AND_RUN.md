@@ -19,12 +19,42 @@ cargo build --release  # release
 cargo run               # build + launch
 ```
 
-Requirements: `winit`, `softbuffer`, `image`, `rodio`, and `discord-rich-presence`
-are pulled in automatically for non-wasm32 targets (see the
+Requirements: `winit`, `softbuffer`, `image`, `rodio`, `discord-rich-presence`, and
+`gilrs` (gamepad input, added 2026-08-27 — see
+[`docs/ENGINE.md`](ENGINE.md#gamepad-gamepadrs-added-2026-08-27)) are pulled in
+automatically for non-wasm32 targets (see the
 `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]` section of `Cargo.toml`).
 On Windows, `build.rs` additionally compiles an application icon resource via
 `winresource` if `src/nomoredungeons.ico` exists — this only runs for
 `target_os = "windows"` and is skipped entirely for wasm32 builds.
+
+**Linux-specific build dependency.** `gilrs`'s Linux backend (evdev + udev) needs
+`pkg-config` and the `libudev` development headers to *build* — install them before
+`cargo build` on a Linux machine:
+
+```bash
+# Debian/Ubuntu (also covers building directly on a Steam Deck in Desktop Mode)
+sudo apt install pkg-config libudev-dev
+
+# Fedora
+sudo dnf install pkgconf-pkg-config systemd-devel
+
+# Arch (SteamOS's base) / Arch-based
+sudo pacman -S pkgconf systemd-libs
+```
+
+This is a **build-time** requirement only — the *compiled* binary needs nothing
+extra to read a controller at runtime, since `libudev`/evdev are part of any normal
+Linux desktop install (SteamOS included). There is otherwise nothing
+Windows-specific about this project's native build: `winit`/`softbuffer`/`rodio`/
+`gilrs` all support Linux, so `cargo build --release`, run directly on a Linux
+machine (a Steam Deck's Desktop Mode terminal works fine for this), produces a
+working native Linux binary. Nobody on this project has cross-compiled a Linux
+binary from Windows or macOS as part of this codebase's history — if you need to do
+that rather than building natively on Linux, expect to reach for a cross toolchain
+(e.g. `cross` or a manual `x86_64-unknown-linux-gnu` target setup) and to hit the
+usual C-dependency cross-linking friction (`libudev`, `alsa` for `rodio`) that
+comes with it; building directly on Linux avoids all of that.
 
 `cargo check --lib` is the fastest way to type-check without producing a binary and
 is what's used to validate changes without waiting on a full link.
@@ -32,6 +62,16 @@ is what's used to validate changes without waiting on a full link.
 Running the resulting binary launches straight into the splash screen → main menu →
 character creation → game loop, all driven by `src/app.rs`. See
 [`docs/APP_AND_MAIN_LOOP.md`](APP_AND_MAIN_LOOP.md) for what each phase does.
+
+## 2b. Gamepad support
+
+Keyboard and a generic gamepad (4 face buttons, 2 bumpers, 2 triggers, 2 small
+"special" buttons, D-pad, both sticks — exactly what a Steam Deck's built-in
+controller, an Xbox/PlayStation/Switch Pro controller, or most generic USB/
+Bluetooth pads report) both work out of the box on **both** targets, native and
+web — see [`docs/ENGINE.md`](ENGINE.md#gamepad-gamepadrs-added-2026-08-27) for the
+full button mapping and implementation details. Nothing needs enabling; a
+connected controller is picked up automatically.
 
 ## 3. Web (WASM) build
 
